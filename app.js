@@ -418,6 +418,22 @@ async function borrarFilas(hoja, ids) {
   });
 }
 
+const PREFIJO_WA = 'Mensaje WhatsApp:';
+const esAccionWA = (a) => a.texto.startsWith(PREFIJO_WA);
+function opcionesOperador(seleccionado) {
+  const nombres = operadores.map((o) => o.nombre);
+  if (seleccionado && !nombres.includes(seleccionado)) nombres.push(seleccionado); // dado de baja
+  return `<option value="">${operadores.length ? '— Elige —' : 'Sin operador'}</option>`
+    + nombres.map((n) => `<option value="${esc(n)}" ${n === seleccionado ? 'selected' : ''}>${esc(n)}</option>`).join('');
+}
+const quienHizo = (n) => (n ? `<span class="muted small">por</span> ${badgeOp(n)}` : '<span class="muted small">sin operador</span>');
+// Crea una acción de seguimiento y la guarda en la hoja.
+async function crearAccion(visita, texto, operador, fecha) {
+  const a = { id: nuevoId(), visita: visita.id, fecha: fecha || `${hoyISO()} ${horaAhora()}`, texto, operador: operador || '', cliente: visita.cliente };
+  await guardarAccion(a, true);
+  acciones = [...acciones, a];
+  return a;
+}
 function htmlSeguimiento(r) {
   const lista = accionesDe(r.id);
   const ultima = lista[lista.length - 1];
@@ -426,8 +442,10 @@ function htmlSeguimiento(r) {
     <summary><strong>Seguimiento${lista.length ? ` (${lista.length})` : ''}</strong><span class="muted">${resumenUltima || ' · añadir acción'}</span></summary>
     ${lista.length ? `<ol class="linea-tiempo">${lista.map((a) => `
       <li>
-        <div class="acc-cab"><span class="acc-fecha">${esc(fmtFechaRegistro(a.fecha))}</span> ${badgeOp(a.operador)}</div>
-        <div class="texto">${esc(a.texto)}</div>
+        <div class="acc-cab"><span class="acc-fecha">${esc(fmtFechaRegistro(a.fecha))}</span> ${quienHizo(a.operador)}</div>
+        ${esAccionWA(a)
+    ? `<div class="texto"><span class="acc-wa">💬 Mensaje WhatsApp</span>\n${esc(a.texto.slice(PREFIJO_WA.length).trim())}</div>`
+    : `<div class="texto">${esc(a.texto)}</div>`}
         <div class="acc-btns">
           <button type="button" class="btn ghost small" data-acc="editar" data-id="${esc(a.id)}">Editar</button>
           <button type="button" class="btn ghost small danger" data-acc="borrar" data-id="${esc(a.id)}">Borrar</button>
@@ -441,6 +459,7 @@ function htmlSeguimiento(r) {
         <button type="button" class="btn ghost small" data-ahora="acc-${esc(r.id)}">🕒 Ahora</button>
       </div>
       <label>Acción <textarea name="texto" rows="2" required placeholder="Ej.: Llamé al proveedor, llega el martes"></textarea></label>
+      <label>Hecha por <select name="operador" ${operadores.length ? 'required' : ''}>${opcionesOperador(operadorActual())}</select></label>
       <div class="row tight">
         <button class="btn small" type="submit">Añadir acción</button>
         <button type="button" class="btn ghost small hidden" data-acc="cancelar">Cancelar</button>
@@ -469,7 +488,7 @@ document.addEventListener('submit', async (e) => {
   if (!existente && !f.dataset.manual) ponerAhora(f); // sin tocar fecha/hora: el momento exacto de guardar
   const a = {
     id: existente?.id || nuevoId(), visita: visita.id, fecha: `${f.fecha.value} ${f.hora.value}`, texto: f.texto.value.trim(),
-    operador: existente ? existente.operador : operadorActual(), cliente: visita.cliente,
+    operador: f.operador.value, cliente: visita.cliente,
   };
   const boton = f.querySelector('button[type=submit]'); boton.disabled = true;
   try {
@@ -492,6 +511,7 @@ document.addEventListener('click', async (e) => {
     const [fecha, hora] = a.fecha.split(' ');
     f.accId.value = a.id; f.fecha.value = fecha || hoyISO(); f.hora.value = hora || '';
     f.texto.value = a.texto;
+    f.operador.innerHTML = opcionesOperador(a.operador);
     f.querySelector('button[type=submit]').textContent = 'Guardar cambios';
     f.querySelector('[data-acc=cancelar]').classList.remove('hidden');
     f.texto.focus();
@@ -1114,7 +1134,7 @@ function ctxEvento(d) {
     operador: d.operador || operadorActual(),
   };
 }
-function ctxRegistro(r) { return { cliente: r.cliente, telefono: r.telefono, necesidad: r.necesidad, operador: r.operador || operadorActual() }; }
+function ctxRegistro(r) { return { visita: r.id, cliente: r.cliente, telefono: r.telefono, necesidad: r.necesidad, operador: operadorActual() || r.operador }; }
 
 function abrirWA(ctx, preferida) {
   waCtx = ctx;
@@ -1123,6 +1143,10 @@ function abrirWA(ctx, preferida) {
   const i = plantillas.findIndex((p) => norm(p.nombre) === norm(preferida));
   $('#waPlantilla').value = String(i >= 0 ? i : 0);
   aplicarPlantilla();
+  // Si el mensaje sale de una visita del registro, se guardará en su seguimiento.
+  $('#waOperadorBox').classList.toggle('hidden', !ctx.visita);
+  $('#waOperador').innerHTML = opcionesOperador(operadorActual());
+  $('#waOperador').required = !!ctx.visita && operadores.length > 0;
   $('#dlgWA').showModal();
 }
 function aplicarPlantilla() {
@@ -1133,8 +1157,16 @@ $('#waPlantilla').addEventListener('change', aplicarPlantilla);
 $('#waEnviar').addEventListener('click', (e) => {
   const n = telWA($('#waTel').value);
   if (n.length < 8) { e.preventDefault(); toast('Escribe un teléfono válido.'); return; }
-  const url = `https://wa.me/${n}?text=${encodeURIComponent($('#waTexto').value)}`;
-  if (!abrir(url)) { e.preventDefault(); toast('El navegador bloqueó la ventana. Permite ventanas emergentes.'); }
+  const visita = waCtx.visita && registros.find((r) => r.id === waCtx.visita);
+  if (visita && operadores.length && !$('#waOperador').value) { e.preventDefault(); toast('Elige quién envía el mensaje.'); return; }
+  const texto = $('#waTexto').value;
+  const url = `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
+  if (!abrir(url)) { e.preventDefault(); toast('El navegador bloqueó la ventana. Permite ventanas emergentes.'); return; }
+  if (visita) {
+    crearAccion(visita, `${PREFIJO_WA}\n${texto.trim()}`, $('#waOperador').value)
+      .then(() => { seguimientosAbiertos.add(visita.id); pintarRegistros(); toast('Mensaje guardado en el seguimiento de la visita'); })
+      .catch((err) => toast('No se pudo guardar el mensaje en el seguimiento: ' + err.message));
+  }
 });
 $('#btnWALibre').addEventListener('click', () => abrirWA({}, 'Mensaje libre'));
 

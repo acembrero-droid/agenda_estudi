@@ -232,3 +232,6 @@ dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .acc-btns { display: flex; gap: 6px; }
 .acc-btns .btn { padding: 2px 8px; font-size: 0.78rem; }
 .form-accion { display: flex; flex-direction: column; gap: 8px; background: var(--bg); border-radius: 8px; padding: 10px; }
+.acc-wa { color: var(--wa); font-weight: 600; }
+.form-accion select { width: auto; min-width: 160px; }
+.form-accion label select { align-self: flex-start; }
