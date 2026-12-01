@@ -103,26 +103,42 @@ function mostrarTab(nombre) {
 /* =====================================================================
    GOOGLE: autenticación y llamadas
    ===================================================================== */
+/* Google solo da a las apps de navegador permisos de 1 hora, sin forma de alargarlos.
+   Para que se note lo menos posible:
+   - el permiso se guarda en este dispositivo y sobrevive a recargar la página;
+   - se renueva sin pantalla de permisos ni selector de cuenta (prompt vacío + correo de la cuenta);
+   - la renovación se lanza con el primer toque en la app cuando falta poco para caducar
+     (el navegador solo deja abrir la ventanita de Google justo después de un toque o clic). */
 let token = null;
 let tokenExpira = 0;
 let tokenClient = null;
 let pendientes = [];
+let datosCargados = false;
+
+(function recuperarToken() {
+  const t = store.get('token', null);
+  if (t && t.valor && t.expira > Date.now()) { token = t.valor; tokenExpira = t.expira; }
+})();
+const tokenVigente = (margenMs = 0) => !!token && Date.now() < tokenExpira - margenMs;
 
 function initTokenClient() {
   const clientId = store.get('clientId', '');
   if (!clientId || !window.google?.accounts?.oauth2) return false;
+  const email = store.get('email', '');
   tokenClient = google.accounts.oauth2.initTokenClient({
     client_id: clientId,
     scope: SCOPES,
+    ...(email ? { login_hint: email } : {}), // evita el selector de cuenta
     callback: (resp) => {
       const cbs = pendientes; pendientes = [];
       if (resp.error) { cbs.forEach((c) => c.reject(new Error(resp.error))); return; }
       token = resp.access_token;
       tokenExpira = Date.now() + (Number(resp.expires_in) || 3600) * 1000 - 60000;
+      store.set('token', { valor: token, expira: tokenExpira });
       store.set('conectado', true);
-      if (!google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE_CAL_EV, SCOPE_CAL_RO, SCOPE_DRIVE)) {
-        toast('No se dieron todos los permisos. Pulsa "Reconectar" y marca todas las casillas.');
-      }
+      const todos = google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE_CAL_EV, SCOPE_CAL_RO, SCOPE_DRIVE);
+      store.set('faltanPermisos', !todos);
+      if (!todos) toast('No se dieron todos los permisos. Pulsa "Desconectar", luego "Conectar" y marca todas las casillas.');
       pintarAuth();
       cbs.forEach((c) => c.resolve(token));
     },
@@ -134,7 +150,8 @@ function initTokenClient() {
   return true;
 }
 
-function pedirToken(interactivo) {
+// forzarPermisos: solo cuando hay que volver a mostrar la pantalla de permisos (faltan casillas).
+function pedirToken(forzarPermisos = false) {
   if (!tokenClient && !initTokenClient()) {
     return Promise.reject(new Error(store.get('clientId', '')
       ? 'No se pudo cargar el inicio de sesión de Google. Revisa tu conexión.'
@@ -143,7 +160,7 @@ function pedirToken(interactivo) {
   return new Promise((resolve, reject) => {
     const yaPedido = pendientes.length > 0;
     pendientes.push({ resolve, reject });
-    if (!yaPedido) tokenClient.requestAccessToken({ prompt: interactivo ? 'consent' : '' });
+    if (!yaPedido) tokenClient.requestAccessToken({ prompt: forzarPermisos ? 'consent' : '' });
   });
 }
 
@@ -152,18 +169,17 @@ function traducirError(status, msg) {
     const cual = /sheets/i.test(msg) ? 'Google Sheets API' : /drive/i.test(msg) ? 'Google Drive API' : 'Google Calendar API';
     return `Falta activar "${cual}" en Google Cloud (ver README, paso 1).`;
   }
-  if (status === 403 && /insufficient|scope/i.test(msg)) return 'Falta un permiso de Google. Pulsa "Reconectar" y marca todas las casillas.';
+  if (status === 403 && /insufficient|scope/i.test(msg)) return 'Falta un permiso de Google. Pulsa "Desconectar", luego "Conectar" y marca todas las casillas.';
   return `Google respondió ${status}${msg ? ': ' + msg : ''}`;
 }
 
 async function api(url, opts = {}, reintento = true) {
-  // El permiso de Google dura ~1 h; se renueva antes de caducar para no fallar a mitad.
-  if (!token || Date.now() > tokenExpira) await pedirToken(false);
+  if (!tokenVigente()) await pedirToken();
   const r = await fetch(url, {
     ...opts,
     headers: { Authorization: 'Bearer ' + token, ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
   });
-  if (r.status === 401 && reintento) { token = null; return api(url, opts, false); }
+  if (r.status === 401 && reintento) { token = null; store.set('token', null); return api(url, opts, false); }
   if (!r.ok) {
     let msg = '';
     try { msg = (await r.json()).error?.message || ''; } catch { /* */ }
@@ -177,35 +193,60 @@ async function api(url, opts = {}, reintento = true) {
 const cal = (path, opts) => api(CAL_API + path, opts);
 
 function pintarAuth() {
-  $('#authEstado').textContent = token ? 'Conectado' : 'Sin conectar';
-  $('#btnConectar').classList.toggle('hidden', !!token);
-  $('#btnDesconectar').classList.toggle('hidden', !token);
+  const conectado = tokenVigente();
+  const caducado = !conectado && store.get('conectado', false);
+  $('#authEstado').textContent = conectado ? 'Conectado' : caducado ? 'Sesión caducada: toca la pantalla para renovarla' : 'Sin conectar';
+  $('#btnConectar').textContent = caducado ? 'Reconectar con Google' : 'Conectar con Google';
+  $('#btnConectar').classList.toggle('hidden', conectado);
+  $('#btnDesconectar').classList.toggle('hidden', !conectado);
 }
 
-$('#btnConectar').addEventListener('click', async () => {
-  try {
-    await pedirToken(true);
-    toast('Conectado con Google');
-  } catch (e) { toast(e.message); if (!store.get('clientId', '')) mostrarTab('ajustes'); return; }
-  // Calendario y hoja se preparan por separado: si una falla, la otra sigue funcionando.
-  cargarCalendarios().then(cargarAgenda).catch((e) => toast(e.message));
-  iniciarHoja();
-  cargarFotos().then(repintarConFotos).catch(() => { /* las fotos son opcionales */ });
+// Carga calendarios, hoja de datos y fotos (una vez por sesión de la página).
+function alConectar() {
+  pintarAuth();
+  if (!datosCargados) {
+    datosCargados = true;
+    // Calendario y hoja se preparan por separado: si una falla, la otra sigue funcionando.
+    cargarCalendarios().then(cargarAgenda).catch((e) => toast(e.message));
+    iniciarHoja();
+    cargarFotos().then(repintarConFotos).catch(() => { /* las fotos son opcionales */ });
+  }
   if (fotoPendiente) {
     $('#avisoFoto').classList.add('hidden');
     abrirFotos(fotoPendiente.ref, fotoPendiente.titulo);
     fotoPendiente = null;
   }
+}
+
+$('#btnConectar').addEventListener('click', async () => {
+  try {
+    await pedirToken(store.get('faltanPermisos', false));
+    toast('Conectado con Google');
+  } catch (e) { toast(e.message); if (!store.get('clientId', '')) mostrarTab('ajustes'); return; }
+  alConectar();
 });
+
+// Renovación con el primer toque: si ya se conectó antes y el permiso ha caducado o caduca en
+// menos de 5 minutos, se pide uno nuevo. Google abre y cierra su ventana sola, sin preguntar nada.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#btnConectar, #btnDesconectar')) return;
+  if (!store.get('conectado', false) || !store.get('clientId', '') || pendientes.length) return;
+  if (tokenVigente(5 * 60000)) return;
+  pedirToken().then(alConectar).catch(() => pintarAuth());
+}, true);
 
 $('#btnDesconectar').addEventListener('click', () => {
   if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {});
-  token = null; hojaOk = false; fotosPorRef = new Map(); store.set('conectado', false); pintarAuth();
+  token = null; tokenExpira = 0; hojaOk = false; datosCargados = false; fotosPorRef = new Map();
+  store.set('token', null); store.set('conectado', false); store.set('faltanPermisos', false);
+  pintarAuth();
   $('#listaCitas').innerHTML = '<p class="muted">Desconectado.</p>';
   $('#listaReparaciones').innerHTML = '<p class="muted">Desconectado.</p>';
   $('#listaRegistro').innerHTML = '<p class="muted">Desconectado.</p>';
   $('#estadoHoja').textContent = 'Sin conectar.';
 });
+// Cada minuto se repinta el estado, para que "Conectado" no siga apareciendo con el permiso caducado.
+setInterval(pintarAuth, 60000);
 
 /* =====================================================================
    GOOGLE SHEETS: hoja de datos
@@ -598,7 +639,7 @@ $('#inpClientId').value = store.get('clientId', '');
 $('#btnGuardarClientId').addEventListener('click', () => {
   const v = $('#inpClientId').value.trim();
   if (v && !v.endsWith('.apps.googleusercontent.com')) { toast('El ID debe terminar en .apps.googleusercontent.com'); return; }
-  store.set('clientId', v); tokenClient = null; token = null; pintarAuth(); pintarQRConfig();
+  store.set('clientId', v); tokenClient = null; token = null; store.set('token', null); pintarAuth(); pintarQRConfig();
   toast('ID guardado. Pulsa "Conectar con Google".');
 });
 $('#inpTienda').value = store.get('tienda', '');
@@ -610,6 +651,8 @@ const calId = (tipo) => store.get(CLAVE_CAL[tipo], 'primary');
 
 async function cargarCalendarios() {
   const data = await cal('/users/me/calendarList?minAccessRole=writer');
+  const principal = (data.items || []).find((c) => c.primary);
+  if (principal?.id?.includes('@') && principal.id !== store.get('email', '')) { store.set('email', principal.id); tokenClient = null; }
   const opts = (data.items || []).map((c) =>
     `<option value="${esc(c.primary ? 'primary' : c.id)}">${esc(c.summaryOverride || c.summary)}${c.primary ? ' (principal)' : ''}</option>`).join('');
   for (const tipo of Object.keys(SEL_CAL)) {
@@ -1239,7 +1282,7 @@ async function borrarFotosDe(ref) {
 }
 async function urlMiniatura(id) {
   if (miniaturas.has(id)) return miniaturas.get(id);
-  if (!token || Date.now() > tokenExpira) await pedirToken(false);
+  if (!tokenVigente()) await pedirToken();
   const r = await fetch(`${DRIVE_API}/${encodeURIComponent(id)}?alt=media`, { headers: { Authorization: 'Bearer ' + token } });
   if (!r.ok) throw new Error('No se pudo cargar la foto');
   const url = URL.createObjectURL(await r.blob());
@@ -1496,5 +1539,5 @@ pintarProveedores();
 pintarHistorial();
 pintarAuth();
 mostrarTab(store.get('tab', 'registro'));
-// El navegador bloquea la ventana de Google si no sale de un clic, así que no se reconecta sola.
-if (store.get('conectado', false)) $('#btnConectar').textContent = 'Reconectar con Google';
+// Si queda un permiso válido de antes, se cargan los datos sin pedir nada.
+if (tokenVigente() && store.get('clientId', '')) alConectar();

@@ -134,6 +134,6 @@ Si al buscar la dirección no cambia, esa web no permite enlazar búsquedas dire
 - **Llaves:** la app abre la búsqueda en cada proveedor (una pestaña por proveedor), no junta los resultados en una pantalla. Para juntarlos haría falta un servidor que lea sus webs, y las zonas de profesionales piden tu usuario.
 - **WhatsApp:** no envía mensajes automáticamente (ver arriba).
 - **Volumen del registro:** la búsqueda carga todo el registro en el navegador. Va bien con varios miles de visitas; muestra como mucho las 200 más recientes de cada búsqueda.
-- **Permiso de Google:** dura una hora. Pasado ese tiempo, puede aparecer de nuevo la ventana de Google al hacer algo (un clic).
+- **Permiso de Google (1 hora):** Google no da a las apps que funcionan solo en el navegador permisos de más de una hora. La app lo guarda en el dispositivo (sobrevive a recargar la página) y lo renueva sola con el primer toque cuando va a caducar: la ventana de Google se abre y se cierra sola, sin elegir cuenta ni aceptar nada. Solo volverá a pedir la cuenta si se cierra la sesión de Google en ese navegador, si se borran los datos del navegador o si pulsas **Desconectar**.
 - **Fotos y operadores:** requieren que todos los dispositivos usen la misma cuenta de Google (ver el apartado 3).
 - **Ediciones simultáneas:** si dos personas editan la misma visita a la vez, se guarda la última.
