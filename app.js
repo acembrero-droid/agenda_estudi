@@ -33,6 +33,7 @@ const HOJAS = {
   Plantillas: ['Nombre', 'Texto'],
   Proveedores: ['Nombre', 'URL de búsqueda', 'Activo'],
   Operadores: ['Nombre', 'Color'],
+  Acciones: ['ID', 'Visita (ID)', 'Fecha', 'Acción', 'Operador', 'Cliente (referencia)'],
 };
 const NOMBRE_CARPETA = 'Agenda Ferretería – Fotos';
 
@@ -369,15 +370,20 @@ async function cargRegistrosRaw() { return (await leer('Registro!A2:I')).filter(
 async function cargarRegistros() {
   if (!hojaOk) return;
   $('#listaRegistro').innerHTML = '<p class="muted">Cargando…</p>';
-  try { registros = await cargRegistrosRaw(); pintarRegistros(); pintarEtiquetas(); pintarClientes(); pintarSelectsOperador(); }
-  catch (e) { $('#listaRegistro').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  try {
+    const [regs, accs] = await Promise.all([cargRegistrosRaw(), leer('Acciones!A2:F')]);
+    registros = regs;
+    acciones = accs.filter((f) => f[0]).map(accDeFila);
+    pintarRegistros(); pintarEtiquetas(); pintarClientes(); pintarSelectsOperador();
+  } catch (e) { $('#listaRegistro').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
-async function filaDe(id) {
-  const col = await leer('Registro!A:A');
+async function filaEn(hoja, id) {
+  const col = await leer(`${hoja}!A:A`);
   const i = col.findIndex((f) => f[0] === id);
-  if (i < 1) throw new Error('No se encontró ese registro (¿se borró desde otro dispositivo?).');
+  if (i < 1) throw new Error('No se encontró ese dato en la hoja (¿se borró desde otro dispositivo?).');
   return i + 1;
 }
+const filaDe = (id) => filaEn('Registro', id);
 async function guardarRegistro(r, esNuevo) {
   if (esNuevo) {
     await api(rangoUrl('Registro!A:I') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { method: 'POST', body: JSON.stringify({ values: [aFila(r)] }) });
@@ -386,6 +392,116 @@ async function guardarRegistro(r, esNuevo) {
     await api(rangoUrl(`Registro!A${n}:I${n}`) + '?valueInputOption=RAW', { method: 'PUT', body: JSON.stringify({ values: [aFila(r)] }) });
   }
 }
+/* ---------- líneas de acción (seguimiento de cada visita) ---------- */
+let acciones = [];
+const seguimientosAbiertos = new Set(); // visitas con el seguimiento desplegado
+const accAFila = (a) => [a.id, a.visita, a.fecha, a.texto, a.operador || '', a.cliente || ''];
+const accDeFila = (f) => ({ id: f[0] || '', visita: f[1] || '', fecha: f[2] || '', texto: f[3] || '', operador: f[4] || '', cliente: f[5] || '' });
+const accionesDe = (visitaId) => acciones.filter((a) => a.visita === visitaId).sort((a, b) => a.fecha.localeCompare(b.fecha));
+async function guardarAccion(a, esNueva) {
+  if (esNueva) {
+    await api(rangoUrl('Acciones!A:F') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { method: 'POST', body: JSON.stringify({ values: [accAFila(a)] }) });
+  } else {
+    const n = await filaEn('Acciones', a.id);
+    await api(rangoUrl(`Acciones!A${n}:F${n}`) + '?valueInputOption=RAW', { method: 'PUT', body: JSON.stringify({ values: [accAFila(a)] }) });
+  }
+}
+// Borra varias filas de una hoja por su ID (de abajo arriba, para que no se desplacen).
+async function borrarFilas(hoja, ids) {
+  if (!ids.length) return;
+  const col = await leer(`${hoja}!A:A`);
+  const filas = ids.map((id) => col.findIndex((f) => f[0] === id)).filter((i) => i >= 1).sort((a, b) => b - a);
+  if (!filas.length) return;
+  await api(`${SHEETS_API}/${hojaId}:batchUpdate`, {
+    method: 'POST',
+    body: JSON.stringify({ requests: filas.map((i) => ({ deleteDimension: { range: { sheetId: gids[hoja], dimension: 'ROWS', startIndex: i, endIndex: i + 1 } } })) }),
+  });
+}
+
+function htmlSeguimiento(r) {
+  const lista = accionesDe(r.id);
+  const ultima = lista[lista.length - 1];
+  const resumenUltima = ultima ? ` · última: ${esc(fmtFechaRegistro(ultima.fecha))} – ${esc(ultima.texto.split('\n')[0].slice(0, 50))}${ultima.texto.length > 50 ? '…' : ''}` : '';
+  return `<details class="seguimiento" data-seg="${esc(r.id)}" ${seguimientosAbiertos.has(r.id) ? 'open' : ''}>
+    <summary><strong>Seguimiento${lista.length ? ` (${lista.length})` : ''}</strong><span class="muted">${resumenUltima || ' · añadir acción'}</span></summary>
+    ${lista.length ? `<ol class="linea-tiempo">${lista.map((a) => `
+      <li>
+        <div class="acc-cab"><span class="acc-fecha">${esc(fmtFechaRegistro(a.fecha))}</span> ${badgeOp(a.operador)}</div>
+        <div class="texto">${esc(a.texto)}</div>
+        <div class="acc-btns">
+          <button type="button" class="btn ghost small" data-acc="editar" data-id="${esc(a.id)}">Editar</button>
+          <button type="button" class="btn ghost small danger" data-acc="borrar" data-id="${esc(a.id)}">Borrar</button>
+        </div>
+      </li>`).join('')}</ol>` : '<p class="muted small">Aún no hay acciones en esta visita.</p>'}
+    <form class="form-accion" id="acc-${esc(r.id)}" data-visita="${esc(r.id)}">
+      <input type="hidden" name="accId">
+      <div class="row">
+        <label>Fecha <input type="date" name="fecha" required value="${hoyISO()}"></label>
+        <label>Hora <input type="time" name="hora" required value="${horaAhora()}"></label>
+        <button type="button" class="btn ghost small" data-ahora="acc-${esc(r.id)}">🕒 Ahora</button>
+      </div>
+      <label>Acción <textarea name="texto" rows="2" required placeholder="Ej.: Llamé al proveedor, llega el martes"></textarea></label>
+      <div class="row tight">
+        <button class="btn small" type="submit">Añadir acción</button>
+        <button type="button" class="btn ghost small hidden" data-acc="cancelar">Cancelar</button>
+      </div>
+    </form>
+  </details>`;
+}
+document.addEventListener('input', (e) => {
+  const f = e.target.closest?.('.form-accion');
+  if (f && (e.target.name === 'fecha' || e.target.name === 'hora')) f.dataset.manual = '1';
+});
+// Recordar qué seguimientos están abiertos para que sigan abiertos al repintar la lista.
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.matches?.('details.seguimiento')) return;
+  d.open ? seguimientosAbiertos.add(d.dataset.seg) : seguimientosAbiertos.delete(d.dataset.seg);
+}, true);
+
+document.addEventListener('submit', async (e) => {
+  const f = e.target;
+  if (!f.matches('.form-accion')) return;
+  e.preventDefault();
+  const visita = registros.find((x) => x.id === f.dataset.visita);
+  if (!visita) return;
+  const existente = acciones.find((x) => x.id === f.accId.value);
+  if (!existente && !f.dataset.manual) ponerAhora(f); // sin tocar fecha/hora: el momento exacto de guardar
+  const a = {
+    id: existente?.id || nuevoId(), visita: visita.id, fecha: `${f.fecha.value} ${f.hora.value}`, texto: f.texto.value.trim(),
+    operador: existente ? existente.operador : operadorActual(), cliente: visita.cliente,
+  };
+  const boton = f.querySelector('button[type=submit]'); boton.disabled = true;
+  try {
+    await guardarAccion(a, !existente);
+    acciones = existente ? acciones.map((x) => (x.id === a.id ? a : x)) : [...acciones, a];
+    seguimientosAbiertos.add(visita.id);
+    toast(existente ? 'Acción actualizada' : 'Acción añadida');
+    pintarRegistros();
+  } catch (err) { toast(err.message); boton.disabled = false; }
+});
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-acc]');
+  if (!b) return;
+  const f = b.closest('details.seguimiento')?.querySelector('.form-accion');
+  if (b.dataset.acc === 'cancelar') { pintarRegistros(); return; }
+  const a = acciones.find((x) => x.id === b.dataset.id);
+  if (!a || !f) return;
+  if (b.dataset.acc === 'editar') {
+    const [fecha, hora] = a.fecha.split(' ');
+    f.accId.value = a.id; f.fecha.value = fecha || hoyISO(); f.hora.value = hora || '';
+    f.texto.value = a.texto;
+    f.querySelector('button[type=submit]').textContent = 'Guardar cambios';
+    f.querySelector('[data-acc=cancelar]').classList.remove('hidden');
+    f.texto.focus();
+  } else if (b.dataset.acc === 'borrar') {
+    if (!confirm('¿Borrar esta acción?')) return;
+    try { await borrarFilas('Acciones', [a.id]); acciones = acciones.filter((x) => x.id !== a.id); toast('Acción borrada'); pintarRegistros(); }
+    catch (err) { toast(err.message); }
+  }
+});
+
 async function borrarRegistro(id) {
   const n = await filaDe(id);
   await api(`${SHEETS_API}/${hojaId}:batchUpdate`, {
@@ -467,6 +583,7 @@ document.addEventListener('click', (e) => {
   const form = document.getElementById(b.dataset.ahora);
   ponerAhora(form);
   if (form === formReg) { horaRegManual = false; avisoHoraReg(); }
+  if (form.matches('.form-accion')) delete form.dataset.manual;
 });
 function resetFormRegistro() {
   formReg.reset(); formReg.id.value = '';
@@ -528,6 +645,8 @@ function filtrarRegistros() {
   const ope = $('#buscaOperador').value;
   const desde = $('#buscaDesde').value;
   const hasta = $('#buscaHasta').value;
+  const textoAcciones = new Map();
+  if (palabras.length) acciones.forEach((a) => textoAcciones.set(a.visita, (textoAcciones.get(a.visita) || '') + ' ' + a.texto));
   return registros.filter((r) => {
     if (est !== 'todos' && r.estado !== est) return false;
     if (ope && r.operador !== ope) return false;
@@ -536,7 +655,7 @@ function filtrarRegistros() {
     if (hasta && dia > hasta) return false;
     if (filtroEtiquetas.size && ![...filtroEtiquetas].every((t) => r.etiquetas.some((e) => norm(e) === norm(t)))) return false;
     if (palabras.length) {
-      const texto = norm([r.cliente, r.telefono, r.telefono.replace(/\D/g, ''), r.necesidad, r.notas, r.etiquetas.join(' ')].join(' '));
+      const texto = norm([r.cliente, r.telefono, r.telefono.replace(/\D/g, ''), r.necesidad, r.notas, r.etiquetas.join(' '), textoAcciones.get(r.id) || ''].join(' '));
       if (!palabras.every((p) => texto.includes(p))) return false;
     }
     return true;
@@ -567,6 +686,7 @@ function pintarRegistros() {
         <button class="btn ghost small" data-reg="cita" data-id="${esc(r.id)}">Crear cita</button>
         <button class="btn ghost small danger" data-reg="borrar" data-id="${esc(r.id)}">Borrar</button>
       </div>
+      ${htmlSeguimiento(r)}
     </div>`).join('') : `<p class="muted">${registros.length ? 'Ninguna visita coincide con la búsqueda.' : 'Aún no hay visitas registradas.'}</p>`;
 }
 
@@ -622,9 +742,15 @@ document.addEventListener('click', async (e) => {
       formCita.scrollIntoView({ behavior: 'smooth', block: 'start' });
       break;
     case 'borrar':
-      if (!confirm('¿Borrar esta visita del registro? No se puede deshacer.' + (numFotos('reg:' + r.id) ? '\nTambién se borrarán sus fotos.' : ''))) return;
+      if (!confirm('¿Borrar esta visita del registro? No se puede deshacer.'
+        + (accionesDe(r.id).length ? `\nTambién se borrarán sus ${accionesDe(r.id).length} acciones de seguimiento.` : '')
+        + (numFotos('reg:' + r.id) ? '\nTambién se borrarán sus fotos.' : ''))) return;
       try {
-        await borrarRegistro(r.id); registros = registros.filter((x) => x.id !== r.id); pintarRegistros(); toast('Visita borrada');
+        await borrarRegistro(r.id); registros = registros.filter((x) => x.id !== r.id);
+        const idsAcc = accionesDe(r.id).map((x) => x.id);
+        acciones = acciones.filter((x) => x.visita !== r.id);
+        pintarRegistros(); toast('Visita borrada');
+        await borrarFilas('Acciones', idsAcc);
         await borrarFotosDe('reg:' + r.id);
       }
       catch (err) { toast(err.message); }

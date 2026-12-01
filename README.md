@@ -4,6 +4,7 @@
 
 Una app web para la tienda:
 
+- **Seguimiento de cada visita:** líneas de acción con fecha, hora y texto libre (por ejemplo "Pedido a Ibermadrid", "Llamé al cliente"), ordenadas en una línea de tiempo.
 - **Registro de visitas a la tienda.** Apuntas quién vino, su teléfono y qué necesita, con **etiquetas** (Encargo, Fontanería, Urgente… y las que añadas). Luego puedes buscar por texto, etiquetas, estado (Pendiente/Resuelto) y fechas, y ver el **historial de cada cliente**.
 - **Agenda** en Google Calendar, con vista de **mes** o de lista, para tres tipos de cita:
   - **Visitas a clientes** (a domicilio).
@@ -21,7 +22,7 @@ Una app web para la tienda:
 | Qué | Dónde |
 |---|---|
 | Citas, visitas a clientes y reparaciones | Tu **Google Calendar** |
-| Registro de visitas, etiquetas, plantillas de WhatsApp, proveedores y operadores | Una hoja de cálculo de tu **Google Drive** llamada **"Agenda Ferretería – Datos"**, que crea la app sola |
+| Registro de visitas, acciones de seguimiento, etiquetas, plantillas de WhatsApp, proveedores y operadores | Una hoja de cálculo de tu **Google Drive** llamada **"Agenda Ferretería – Datos"**, que crea la app sola |
 | Fotos | La carpeta **"Agenda Ferretería – Fotos"** de tu Google Drive |
 | ID de Google, operador elegido, nombre del negocio y búsquedas recientes de llaves | Solo en el navegador de cada dispositivo |
 
@@ -107,6 +108,7 @@ En **Ajustes → Calendarios** eliges dónde se guarda cada tipo de cita. Recomi
 - Si escribes el nombre de un cliente que ya vino, el teléfono se completa solo.
 - **Etiquetas:** pulsa las que quieras para marcarlas, o escribe una nueva y pulsa **Añadir**. Para quitar una de la lista, ve a **Gestionar etiquetas**; las visitas que ya la tienen la conservan.
 - **Búsqueda:** escribe palabras (sin preocuparte de tildes ni mayúsculas). Si marcas varias etiquetas, salen las visitas que tienen **todas** ellas.
+- **Seguimiento:** debajo de cada visita, despliega **Seguimiento** para ver sus acciones en orden de fecha y añadir otra (fecha, hora y texto libre). Si no tocas la fecha y la hora, se guarda el momento exacto; para apuntar algo de otro día, cámbialas. Cada acción guarda quién la hizo (el operador elegido arriba) y se puede editar o borrar. El texto de las acciones también se busca desde el buscador del registro. Las acciones están en la pestaña **Acciones** de la hoja de datos; la columna "Cliente (referencia)" es solo para leerla cómodamente en Google Sheets.
 - Cada visita tiene botones para editar, marcar como resuelta, enviar WhatsApp, ver el historial del cliente y crear una cita a partir de ella.
 
 ## 7. WhatsApp
