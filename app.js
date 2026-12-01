@@ -420,6 +420,11 @@ async function borrarFilas(hoja, ids) {
 
 const PREFIJO_WA = 'Mensaje WhatsApp:';
 const esAccionWA = (a) => a.texto.startsWith(PREFIJO_WA);
+// Primera línea de una acción, para resúmenes (las de WhatsApp con su icono).
+const resumenAccion = (a, max = 60) => {
+  const t = esAccionWA(a) ? '💬 ' + (a.texto.slice(PREFIJO_WA.length).trim().split('\n')[0] || '') : a.texto.split('\n')[0];
+  return t.length > max ? t.slice(0, max) + '…' : t;
+};
 function opcionesOperador(seleccionado) {
   const nombres = operadores.map((o) => o.nombre);
   if (seleccionado && !nombres.includes(seleccionado)) nombres.push(seleccionado); // dado de baja
@@ -434,11 +439,11 @@ async function crearAccion(visita, texto, operador, fecha) {
   acciones = [...acciones, a];
   return a;
 }
-function htmlSeguimiento(r) {
+function htmlSeguimiento(r, forzarAbierto = false) {
   const lista = accionesDe(r.id);
   const ultima = lista[lista.length - 1];
-  const resumenUltima = ultima ? ` · última: ${esc(fmtFechaRegistro(ultima.fecha))} – ${esc(ultima.texto.split('\n')[0].slice(0, 50))}${ultima.texto.length > 50 ? '…' : ''}` : '';
-  return `<details class="seguimiento" data-seg="${esc(r.id)}" ${seguimientosAbiertos.has(r.id) ? 'open' : ''}>
+  const resumenUltima = ultima ? ` · última: ${esc(fmtFechaRegistro(ultima.fecha))} – ${esc(resumenAccion(ultima, 50))}` : '';
+  return `<details class="seguimiento" data-seg="${esc(r.id)}" ${forzarAbierto || seguimientosAbiertos.has(r.id) ? 'open' : ''}>
     <summary><strong>Seguimiento${lista.length ? ` (${lista.length})` : ''}</strong><span class="muted">${resumenUltima || ' · añadir acción'}</span></summary>
     ${lista.length ? `<ol class="linea-tiempo">${lista.map((a) => `
       <li>
@@ -451,12 +456,12 @@ function htmlSeguimiento(r) {
           <button type="button" class="btn ghost small danger" data-acc="borrar" data-id="${esc(a.id)}">Borrar</button>
         </div>
       </li>`).join('')}</ol>` : '<p class="muted small">Aún no hay acciones en esta visita.</p>'}
-    <form class="form-accion" id="acc-${esc(r.id)}" data-visita="${esc(r.id)}">
+    <form class="form-accion" data-visita="${esc(r.id)}">
       <input type="hidden" name="accId">
       <div class="row">
         <label>Fecha <input type="date" name="fecha" required value="${hoyISO()}"></label>
         <label>Hora <input type="time" name="hora" required value="${horaAhora()}"></label>
-        <button type="button" class="btn ghost small" data-ahora="acc-${esc(r.id)}">🕒 Ahora</button>
+        <button type="button" class="btn ghost small" data-ahora="">🕒 Ahora</button>
       </div>
       <label>Acción <textarea name="texto" rows="2" required placeholder="Ej.: Llamé al proveedor, llega el martes"></textarea></label>
       <label>Hecha por <select name="operador" ${operadores.length ? 'required' : ''}>${opcionesOperador(operadorActual())}</select></label>
@@ -474,7 +479,7 @@ document.addEventListener('input', (e) => {
 // Recordar qué seguimientos están abiertos para que sigan abiertos al repintar la lista.
 document.addEventListener('toggle', (e) => {
   const d = e.target;
-  if (!d.matches?.('details.seguimiento')) return;
+  if (!d.matches?.('details.seguimiento') || d.closest('#dlgVisita')) return;
   d.open ? seguimientosAbiertos.add(d.dataset.seg) : seguimientosAbiertos.delete(d.dataset.seg);
 }, true);
 
@@ -496,6 +501,7 @@ document.addEventListener('submit', async (e) => {
     acciones = existente ? acciones.map((x) => (x.id === a.id ? a : x)) : [...acciones, a];
     seguimientosAbiertos.add(visita.id);
     toast(existente ? 'Acción actualizada' : 'Acción añadida');
+    f.texto.value = ''; // ya guardada: la ficha se puede repintar
     pintarRegistros();
   } catch (err) { toast(err.message); boton.disabled = false; }
 });
@@ -600,7 +606,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ho
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-ahora]');
   if (!b) return;
-  const form = document.getElementById(b.dataset.ahora);
+  const form = b.closest('form') || document.getElementById(b.dataset.ahora);
   ponerAhora(form);
   if (form === formReg) { horaRegManual = false; avisoHoraReg(); }
   if (form.matches('.form-accion')) delete form.dataset.manual;
@@ -612,9 +618,49 @@ function resetFormRegistro() {
   ponerOperador(formReg.operador, operadorActual());
   $('#tituloFormRegistro').textContent = 'Nueva visita a la tienda';
   $('#btnGuardarRegistro').textContent = 'Guardar visita';
-  $('#btnCancelarRegistro').classList.add('hidden');
+  $('#fichaExtra').classList.add('hidden'); $('#fichaExtra').innerHTML = '';
+  fichaSucia = false;
 }
-$('#btnCancelarRegistro').addEventListener('click', resetFormRegistro);
+
+/* ---------- ficha de visita en ventana ---------- */
+const dlgVisita = $('#dlgVisita');
+let fichaSucia = false; // hay cambios sin guardar en el formulario
+function abrirNuevaVisita() {
+  if (!hojaOk) { toast('Conecta con Google primero.'); return; }
+  resetFormRegistro();
+  dlgVisita.showModal();
+  formReg.cliente.focus();
+}
+function cerrarFicha(forzar = false) {
+  if (!forzar && fichaSucia && !confirm('Hay cambios sin guardar en la visita. ¿Cerrar sin guardar?')) return;
+  fichaSucia = false;
+  if (dlgVisita.open) dlgVisita.close();
+}
+const fichaVisitaId = () => (dlgVisita.open ? formReg.id.value : '');
+// Parte de la ficha que solo existe al editar: botones y seguimiento (fuera del formulario).
+function pintarFicha() {
+  const r = registros.find((x) => x.id === fichaVisitaId());
+  if (!r) return;
+  const caja = $('#fichaExtra');
+  const abierto = caja.querySelector('.form-accion [name=texto]')?.value; // no pisar una acción a medio escribir
+  if (abierto) return;
+  caja.innerHTML = `
+    <div class="acciones">
+      ${r.telefono ? `<button class="btn ghost small wa" data-wa="reg:${esc(r.id)}">WhatsApp</button>` : ''}
+      ${botonFotos('reg:' + r.id, (r.cliente || 'Visita') + ' · ' + r.necesidad.split('\n')[0].slice(0, 40))}
+      ${r.cliente || r.telefono ? `<button class="btn ghost small" data-reg="historial" data-id="${esc(r.id)}">Historial del cliente</button>` : ''}
+      <button class="btn ghost small" data-reg="cita" data-id="${esc(r.id)}">Crear cita</button>
+      <button class="btn ghost small danger" data-reg="borrar" data-id="${esc(r.id)}">Borrar visita</button>
+    </div>
+    ${htmlSeguimiento(r, true)}`;
+  caja.classList.remove('hidden');
+}
+$('#btnNuevaVisita').addEventListener('click', abrirNuevaVisita);
+$('#btnCancelarRegistro').addEventListener('click', () => cerrarFicha());
+$('#btnCerrarVisita').addEventListener('click', () => cerrarFicha());
+dlgVisita.addEventListener('cancel', (e) => { e.preventDefault(); cerrarFicha(); }); // tecla Esc
+dlgVisita.addEventListener('close', resetFormRegistro);
+formReg.addEventListener('input', () => { fichaSucia = true; });
 
 formReg.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -632,7 +678,7 @@ formReg.addEventListener('submit', async (e) => {
     await guardarRegistro(r, esNuevo);
     if (esNuevo) registros.push(r); else registros = registros.map((x) => (x.id === r.id ? r : x));
     toast(esNuevo ? 'Visita guardada' : 'Cambios guardados');
-    resetFormRegistro(); pintarRegistros(); pintarEtiquetas(); pintarClientes();
+    cerrarFicha(true); pintarRegistros(); pintarEtiquetas(); pintarClientes();
   } catch (err) { toast(err.message); }
   finally { boton.disabled = false; }
 });
@@ -653,8 +699,9 @@ function editarRegistro(r) {
   $('#tituloFormRegistro').textContent = 'Editar visita';
   avisoHoraReg();
   $('#btnGuardarRegistro').textContent = 'Guardar cambios';
-  $('#btnCancelarRegistro').classList.remove('hidden');
-  formReg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  fichaSucia = false;
+  if (!dlgVisita.open) dlgVisita.showModal();
+  pintarFicha();
 }
 
 /* ---------- búsqueda y listado ---------- */
@@ -683,12 +730,12 @@ function filtrarRegistros() {
 }
 
 const MAX_MOSTRAR = 200;
-function pintarRegistros() {
-  if (!hojaOk) return;
-  const lista = filtrarRegistros();
-  $('#contadorRegistro').textContent = `${lista.length} de ${registros.length} visitas` + (lista.length > MAX_MOSTRAR ? ` (se muestran las ${MAX_MOSTRAR} más recientes)` : '');
-  $('#listaRegistro').innerHTML = lista.length ? lista.slice(0, MAX_MOSTRAR).map((r) => `
-    <div class="item registro ${r.estado === 'Resuelto' ? 'resuelto' : ''}">
+let vistaReg = store.get('vistaRegistro', 'lista');
+let kanbanPor = store.get('kanbanPor', 'estado');
+let ordenTabla = store.get('ordenTabla', { campo: 'fecha', dir: -1 });
+
+const htmlTarjetaLista = (r) => `
+    <div class="item registro ${r.estado === 'Resuelto' ? 'resuelto' : ''}" data-abrir="${esc(r.id)}">
       <div class="linea1">
         <span class="titulo">${esc(r.cliente || 'Sin nombre')} · <span class="muted">${esc(fmtFechaRegistro(r.fecha))}</span></span>
         <span>${badgeOp(r.operador)} <span class="etiqueta ${r.estado === 'Resuelto' ? 'listo' : 'estado'}">${esc(r.estado)}</span></span>
@@ -707,7 +754,165 @@ function pintarRegistros() {
         <button class="btn ghost small danger" data-reg="borrar" data-id="${esc(r.id)}">Borrar</button>
       </div>
       ${htmlSeguimiento(r)}
-    </div>`).join('') : `<p class="muted">${registros.length ? 'Ninguna visita coincide con la búsqueda.' : 'Aún no hay visitas registradas.'}</p>`;
+    </div>`;
+
+/* ---------- vista tabla ---------- */
+const COLUMNAS_TABLA = [
+  ['fecha', 'Fecha'], ['cliente', 'Cliente'], ['telefono', 'Teléfono'], ['necesidad', 'Qué necesita'],
+  ['etiquetas', 'Etiquetas'], ['operador', 'Atendido por'], ['estado', 'Estado'], ['seguimiento', 'Seguimiento'],
+];
+function valorOrden(r, campo) {
+  if (campo === 'seguimiento') { const l = accionesDe(r.id); return l.length ? l[l.length - 1].fecha : ''; }
+  if (campo === 'etiquetas') return norm(r.etiquetas.join(', '));
+  if (campo === 'fecha') return r.fecha;
+  return norm(r[campo]);
+}
+function htmlTabla(lista) {
+  const { campo, dir } = ordenTabla;
+  const filas = [...lista].sort((a, b) => valorOrden(a, campo).localeCompare(valorOrden(b, campo), 'es') * dir);
+  const cab = COLUMNAS_TABLA.map(([c, t]) =>
+    `<th><button type="button" data-orden="${c}" class="${c === campo ? 'activa' : ''}">${t}${c === campo ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('');
+  return `<div class="tabla-wrap"><table class="tabla-reg"><thead><tr>${cab}</tr></thead><tbody>${filas.map((r) => {
+    const acc = accionesDe(r.id); const ult = acc[acc.length - 1];
+    const nf = numFotos('reg:' + r.id);
+    return `<tr data-abrir="${esc(r.id)}" tabindex="0" class="${r.estado === 'Resuelto' ? 'resuelto' : ''}">
+      <td class="nowrap">${esc(fmtFechaRegistro(r.fecha))}</td>
+      <td><strong>${esc(r.cliente || '—')}</strong></td>
+      <td class="nowrap">${esc(r.telefono)}</td>
+      <td class="col-texto" title="${esc(r.necesidad)}">${esc(r.necesidad.length > 90 ? r.necesidad.slice(0, 90) + '…' : r.necesidad)}${nf ? ` <span class="muted">📷${nf}</span>` : ''}</td>
+      <td>${r.etiquetas.map((e) => `<span class="chip tag estatica">${esc(e)}</span>`).join(' ')}</td>
+      <td>${badgeOp(r.operador)}</td>
+      <td><span class="etiqueta ${r.estado === 'Resuelto' ? 'listo' : 'estado'}">${esc(r.estado)}</span></td>
+      <td class="col-texto">${ult ? `<span class="muted small">${acc.length} · ${esc(fmtFechaRegistro(ult.fecha))}</span><br>${esc(resumenAccion(ult))}` : '<span class="muted small">—</span>'}</td>
+    </tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-orden]');
+  if (!b) return;
+  const c = b.dataset.orden;
+  ordenTabla = { campo: c, dir: ordenTabla.campo === c ? -ordenTabla.dir : (c === 'fecha' || c === 'seguimiento' ? -1 : 1) };
+  store.set('ordenTabla', ordenTabla);
+  pintarRegistros();
+});
+
+/* ---------- vista kanban ---------- */
+function columnasKanban(lista) {
+  if (kanbanPor === 'operador') {
+    const nombres = [...new Set([...operadores.map((o) => o.nombre), ...lista.map((r) => r.operador).filter(Boolean)])];
+    return [...nombres.map((n) => ({ valor: n, titulo: n, color: colorOperador(n) })), { valor: '', titulo: 'Sin operador' }];
+  }
+  return [...new Set(['Pendiente', 'Resuelto', ...lista.map((r) => r.estado)])].map((e) => ({ valor: e, titulo: e }));
+}
+function htmlKCard(r, cols) {
+  const nAcc = accionesDe(r.id).length;
+  const nf = numFotos('reg:' + r.id);
+  const valor = r[kanbanPor] || '';
+  return `<div class="kcard ${r.estado === 'Resuelto' ? 'resuelto' : ''}" draggable="true" data-abrir="${esc(r.id)}" data-id="${esc(r.id)}" tabindex="0">
+    <div class="kc-cab"><strong>${esc(r.cliente || 'Sin nombre')}</strong><span class="muted small">${esc(fmtFechaRegistro(r.fecha))}</span></div>
+    <div class="kc-texto">${esc(r.necesidad)}</div>
+    ${r.etiquetas.length ? `<div class="chips mini">${r.etiquetas.map((e) => `<span class="chip tag estatica">${esc(e)}</span>`).join('')}</div>` : ''}
+    <div class="kc-pie">
+      <span>${kanbanPor === 'estado' ? badgeOp(r.operador) : `<span class="etiqueta ${r.estado === 'Resuelto' ? 'listo' : 'estado'}">${esc(r.estado)}</span>`}
+        ${nAcc ? `<span class="muted small" title="Acciones de seguimiento">📝${nAcc}</span>` : ''}
+        ${nf ? `<span class="muted small" title="Fotos">📷${nf}</span>` : ''}</span>
+      <select class="kc-mover" data-mover="${esc(r.id)}" aria-label="Mover a otra columna" title="Mover a">
+        ${cols.map((c) => `<option value="${esc(c.valor)}" ${c.valor === valor ? 'selected' : ''}>${esc(c.titulo)}</option>`).join('')}
+      </select>
+    </div>
+  </div>`;
+}
+function htmlKanban(lista) {
+  const cols = columnasKanban(lista);
+  return `<div class="kanban">${cols.map((c) => {
+    const items = lista.filter((r) => (r[kanbanPor] || '') === c.valor);
+    return `<section class="kcol" data-col="${esc(c.valor)}">
+      <div class="kcol-cab" ${c.color ? `style="border-top-color:${c.color}"` : ''}><strong>${esc(c.titulo)}</strong><span class="muted small">${items.length}</span></div>
+      <div class="kcol-cuerpo">${items.map((r) => htmlKCard(r, cols)).join('') || '<p class="muted small vacia">Arrastra aquí una visita</p>'}</div>
+    </section>`;
+  }).join('')}</div>`;
+}
+async function moverVisita(id, valor) {
+  const r = registros.find((x) => x.id === id);
+  if (!r || (r[kanbanPor] || '') === valor) return;
+  const nuevo = { ...r, [kanbanPor]: valor };
+  registros = registros.map((x) => (x.id === id ? nuevo : x));
+  pintarRegistros();
+  try {
+    await guardarRegistro(nuevo, false);
+    toast(`${r.cliente || 'Visita'} → ${valor || 'Sin operador'}`);
+  } catch (err) {
+    registros = registros.map((x) => (x.id === id ? r : x)); pintarRegistros(); // deshacer
+    toast(err.message);
+  }
+}
+// Arrastrar y soltar (ordenador). En el móvil se usa el desplegable de cada tarjeta.
+document.addEventListener('dragstart', (e) => {
+  const c = e.target.closest?.('.kcard');
+  if (!c) return;
+  e.dataTransfer.setData('text/plain', c.dataset.id);
+  e.dataTransfer.effectAllowed = 'move';
+  c.classList.add('arrastrando');
+});
+document.addEventListener('dragend', (e) => {
+  e.target.closest?.('.kcard')?.classList.remove('arrastrando');
+  $$('.kcol.sobre').forEach((x) => x.classList.remove('sobre'));
+});
+document.addEventListener('dragover', (e) => {
+  const col = e.target.closest?.('.kcol');
+  if (!col) return;
+  e.preventDefault();
+  $$('.kcol.sobre').forEach((x) => { if (x !== col) x.classList.remove('sobre'); });
+  col.classList.add('sobre');
+});
+document.addEventListener('drop', (e) => {
+  const col = e.target.closest?.('.kcol');
+  if (!col) return;
+  e.preventDefault();
+  col.classList.remove('sobre');
+  moverVisita(e.dataTransfer.getData('text/plain'), col.dataset.col);
+});
+document.addEventListener('change', (e) => {
+  const s = e.target.closest?.('[data-mover]');
+  if (s) moverVisita(s.dataset.mover, s.value);
+});
+
+/* ---------- abrir la ficha al tocar una visita (en cualquier vista) ---------- */
+const NO_ABRE = 'button, a, select, input, textarea, label, details, .chip';
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-abrir]');
+  if (!el || e.target.closest(NO_ABRE)) return;
+  const r = registros.find((x) => x.id === el.dataset.abrir);
+  if (r) editarRegistro(r);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.matches?.('[data-abrir]')) return;
+  const r = registros.find((x) => x.id === e.target.dataset.abrir);
+  if (r) { e.preventDefault(); editarRegistro(r); }
+});
+
+/* ---------- selector de vista ---------- */
+function pintarBarraVista() {
+  $$('.vista-reg').forEach((b) => b.classList.toggle('on', b.dataset.vreg === vistaReg));
+  $('#kanbanPorBox').classList.toggle('hidden', vistaReg !== 'kanban');
+  $('#kanbanPor').value = kanbanPor;
+}
+$$('.vista-reg').forEach((b) => b.addEventListener('click', () => { vistaReg = b.dataset.vreg; store.set('vistaRegistro', vistaReg); pintarRegistros(); }));
+$('#kanbanPor').addEventListener('change', (e) => { kanbanPor = e.target.value; store.set('kanbanPor', kanbanPor); pintarRegistros(); });
+
+function pintarRegistros() {
+  pintarBarraVista();
+  if (!hojaOk) return;
+  const lista = filtrarRegistros();
+  $('#contadorRegistro').textContent = `${lista.length} de ${registros.length} visitas` + (lista.length > MAX_MOSTRAR ? ` (se muestran las ${MAX_MOSTRAR} más recientes)` : '');
+  const vis = lista.slice(0, MAX_MOSTRAR);
+  const cont = $('#listaRegistro');
+  cont.className = 'lista vista-' + vistaReg;
+  if (!lista.length) cont.innerHTML = `<p class="muted">${registros.length ? 'Ninguna visita coincide con la búsqueda.' : 'Aún no hay visitas registradas. Pulsa "+ Nueva visita".'}</p>`;
+  else if (vistaReg === 'tabla') cont.innerHTML = htmlTabla(vis);
+  else if (vistaReg === 'kanban') cont.innerHTML = htmlKanban(vis);
+  else cont.innerHTML = vis.map(htmlTarjetaLista).join('');
+  if (fichaVisitaId()) pintarFicha();
 }
 
 ['#buscaTexto', '#buscaEstado', '#buscaOperador', '#buscaDesde', '#buscaHasta'].forEach((s) => $(s).addEventListener('input', pintarRegistros));
@@ -720,7 +925,7 @@ $('#btnRecargarRegistro').addEventListener('click', () => { if (hojaOk) cargarRe
 /* ---------- clics en etiquetas y acciones del registro ---------- */
 document.addEventListener('click', async (e) => {
   const tf = e.target.closest('[data-tagform]');
-  if (tf) { const t = tf.dataset.tagform; selEtiquetasForm.has(t) ? selEtiquetasForm.delete(t) : selEtiquetasForm.add(t); pintarEtiquetas(); return; }
+  if (tf) { const t = tf.dataset.tagform; selEtiquetasForm.has(t) ? selEtiquetasForm.delete(t) : selEtiquetasForm.add(t); fichaSucia = true; pintarEtiquetas(); return; }
 
   const tfi = e.target.closest('[data-tagfiltro]');
   if (tfi) {
@@ -749,12 +954,14 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'historial':
+      cerrarFicha(true);
       $('#buscaTexto').value = r.telefono ? r.telefono.replace(/\D/g, '') : r.cliente;
       $('#buscaEstado').value = 'todos'; $('#buscaOperador').value = ''; $('#buscaDesde').value = ''; $('#buscaHasta').value = '';
       filtroEtiquetas.clear(); pintarEtiquetas(); pintarRegistros();
       $('#buscaTexto').scrollIntoView({ behavior: 'smooth', block: 'center' });
       break;
     case 'cita':
+      cerrarFicha(true);
       mostrarTab('agenda');
       formCita.titulo.value = r.necesidad.split('\n')[0].slice(0, 80);
       formCita.cliente.value = r.cliente; formCita.telefono.value = r.telefono;
@@ -769,7 +976,7 @@ document.addEventListener('click', async (e) => {
         await borrarRegistro(r.id); registros = registros.filter((x) => x.id !== r.id);
         const idsAcc = accionesDe(r.id).map((x) => x.id);
         acciones = acciones.filter((x) => x.visita !== r.id);
-        pintarRegistros(); toast('Visita borrada');
+        cerrarFicha(true); pintarRegistros(); toast('Visita borrada');
         await borrarFilas('Acciones', idsAcc);
         await borrarFotosDe('reg:' + r.id);
       }

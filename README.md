@@ -104,6 +104,12 @@ En **Ajustes → Calendarios** eliges dónde se guarda cada tipo de cita. Recomi
 
 ## 6. Registro de visitas y etiquetas
 
+- **Ficha de la visita:** **+ Nueva visita** abre una ventana con el formulario. Tocando cualquier visita (en la lista, la tabla o el kanban) se abre su ficha para editarla. Al editar, la ficha incluye también el seguimiento y los botones de WhatsApp, fotos, historial del cliente, crear cita y borrar. Si cierras la ventana con cambios sin guardar, la app pregunta antes.
+- **Tres formas de ver el listado** (se recuerda la última elegida en cada dispositivo):
+  - **Lista:** tarjetas con todos los datos, botones y el seguimiento desplegable.
+  - **Tabla:** una fila por visita. Pulsa el título de una columna para ordenar por ella; vuelve a pulsarlo para invertir el orden.
+  - **Kanban:** columnas por **estado** (Pendiente / Resuelto) o por **operador**. En el ordenador, arrastra una tarjeta a otra columna para cambiarle el estado o el operador; en el móvil, usa el desplegable de cada tarjeta. Si el kanban tiene más columnas de las que caben, se desplaza de lado.
+- Los filtros de búsqueda (texto, estado, operador, fechas y etiquetas) se aplican a las tres vistas.
 - **Fecha y hora** se rellenan solas con el momento actual.
 - Si escribes el nombre de un cliente que ya vino, el teléfono se completa solo.
 - **Etiquetas:** pulsa las que quieras para marcarlas, o escribe una nueva y pulsa **Añadir**. Para quitar una de la lista, ve a **Gestionar etiquetas**; las visitas que ya la tienen la conservan.

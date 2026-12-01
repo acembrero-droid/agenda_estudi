@@ -235,3 +235,44 @@ dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .acc-wa { color: var(--wa); font-weight: 600; }
 .form-accion select { width: auto; min-width: 160px; }
 .form-accion label select { align-self: flex-start; }
+
+/* --- v6: ficha en ventana, vistas lista / tabla / kanban --- */
+dialog.dlg-ancho { width: min(760px, calc(100% - 24px)); }
+.ficha-extra { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+.item.registro[data-abrir] { cursor: pointer; }
+.barra-vista { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.segmentado { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.segmentado button { font: inherit; font-size: 0.88rem; background: transparent; color: var(--text); border: none; padding: 6px 12px; cursor: pointer; }
+.segmentado button + button { border-left: 1px solid var(--border); }
+.segmentado button.on { background: var(--text); color: var(--bg); font-weight: 600; }
+.chip.estatica { cursor: default; font-size: 0.72rem; padding: 1px 7px; }
+/* tabla */
+.tabla-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+.tabla-reg { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.tabla-reg th { position: sticky; top: 0; background: var(--card); text-align: left; border-bottom: 2px solid var(--border); padding: 0; white-space: nowrap; }
+.tabla-reg th button { font: inherit; font-weight: 600; color: var(--muted); background: none; border: none; padding: 8px 10px; cursor: pointer; width: 100%; text-align: left; }
+.tabla-reg th button.activa { color: var(--text); }
+.tabla-reg td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.tabla-reg tbody tr { cursor: pointer; }
+.tabla-reg tbody tr:hover, .tabla-reg tbody tr:focus { background: var(--bg); outline: none; }
+.tabla-reg tr.resuelto td { color: var(--muted); }
+.tabla-reg .nowrap { white-space: nowrap; }
+.tabla-reg .col-texto { min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }
+/* kanban */
+.kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; align-items: start; }
+.kcol { background: var(--bg); border-radius: 10px; display: flex; flex-direction: column; min-width: 0; border: 2px dashed transparent; }
+.kcol.sobre { border-color: var(--accent); }
+.kcol-cab { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-top: 4px solid var(--accent); border-radius: 10px 10px 0 0; }
+.kcol-cuerpo { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 10px; min-height: 60px; }
+.kcol-cuerpo .vacia { text-align: center; padding: 12px 0; }
+.kcard { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; cursor: grab; }
+.kcard:focus { outline: 2px solid var(--accent); }
+.kcard.arrastrando { opacity: .5; }
+.kcard.resuelto { opacity: .75; }
+.kc-cab { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.kc-texto { font-size: 0.86rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.kc-pie { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kc-pie > span { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.kc-mover { width: auto; max-width: 130px; font-size: 0.78rem; padding: 2px 6px; }
+.kanban, .tabla-wrap { min-width: 0; max-width: 100%; }
+.barra-vista > label { flex: none; }

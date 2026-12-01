@@ -36,79 +36,53 @@
   <main>
     <!-- REGISTRO DE VISITAS A LA TIENDA -->
     <section id="tab-registro" class="panel">
-      <div class="grid2">
-        <form id="formRegistro" class="card">
-          <h2 id="tituloFormRegistro">Nueva visita a la tienda</h2>
-          <input type="hidden" name="id">
-          <div class="row">
-            <label>Fecha <input type="date" name="fecha" required></label>
-            <label>Hora <input type="time" name="hora" required></label>
-            <button type="button" class="btn ghost" data-ahora="formRegistro" title="Poner la fecha y hora actuales">🕒 Ahora</button>
+      <div class="card">
+        <div class="card-head">
+          <h2>Registro de visitas</h2>
+          <div class="row tight">
+            <button id="btnNuevaVisita" class="btn" type="button">+ Nueva visita</button>
+            <button id="btnWALibre" class="btn ghost" type="button">WhatsApp…</button>
+            <button id="btnRecargarRegistro" class="btn ghost" type="button" title="Recargar">↻</button>
           </div>
-          <p id="avisoHoraReg" class="muted small">La hora se actualiza sola mientras no la cambies.</p>
-          <div class="row">
-            <label>Cliente <input name="cliente" list="dlClientes" autocomplete="off" placeholder="Nombre"></label>
-            <label>Teléfono <input name="telefono" type="tel" placeholder="600 000 000"></label>
-          </div>
-          <label>Atendido por <select name="operador" class="sel-operador"></select></label>
-          <label>Qué necesita <textarea name="necesidad" rows="3" required placeholder="Ej.: Grifo monomando para fregadero, que encaje en agujero de 35 mm"></textarea></label>
-          <div class="campo">
-            <span class="campo-label">Etiquetas</span>
-            <div id="regEtiquetas" class="chips"></div>
-            <div class="row tight">
-              <input id="inpNuevaEtiqueta" placeholder="Nueva etiqueta" autocomplete="off">
-              <button id="btnNuevaEtiqueta" class="btn ghost" type="button">Añadir</button>
-            </div>
-          </div>
+        </div>
+        <input id="buscaTexto" type="search" placeholder="Buscar por cliente, teléfono, lo que pidió o el seguimiento…" autocomplete="off">
+        <div class="row">
           <label>Estado
-            <select name="estado">
+            <select id="buscaEstado">
+              <option value="todos">Todos</option>
               <option>Pendiente</option>
               <option>Resuelto</option>
             </select>
           </label>
-          <label>Notas <textarea name="notas" rows="2" placeholder="Precio dado, encargado a proveedor, etc."></textarea></label>
-          <div class="row tight">
-            <button class="btn" type="submit" id="btnGuardarRegistro">Guardar visita</button>
-            <button class="btn ghost hidden" type="button" id="btnCancelarRegistro">Cancelar edición</button>
-          </div>
-        </form>
-
-        <div class="card">
-          <div class="card-head">
-            <h2>Buscar en el registro</h2>
-            <div class="row tight">
-              <button id="btnWALibre" class="btn ghost" type="button">WhatsApp…</button>
-              <button id="btnRecargarRegistro" class="btn ghost" type="button" title="Recargar">↻</button>
-            </div>
-          </div>
-          <input id="buscaTexto" type="search" placeholder="Buscar por cliente, teléfono o lo que pidió…" autocomplete="off">
-          <div class="row">
-            <label>Estado
-              <select id="buscaEstado">
-                <option value="todos">Todos</option>
-                <option>Pendiente</option>
-                <option>Resuelto</option>
-              </select>
-            </label>
-            <label>Operador <select id="buscaOperador"><option value="">Todos</option></select></label>
-            <label>Desde <input id="buscaDesde" type="date"></label>
-            <label>Hasta <input id="buscaHasta" type="date"></label>
-          </div>
-          <div class="campo">
-            <span class="campo-label">Filtrar por etiquetas (deben tener todas las marcadas)</span>
-            <div id="filtroEtiquetas" class="chips"></div>
-          </div>
-          <div class="row tight">
-            <span id="contadorRegistro" class="muted small"></span>
-            <button id="btnLimpiarBusqueda" class="btn ghost small" type="button">Limpiar filtros</button>
-          </div>
-          <div id="listaRegistro" class="lista"><p class="muted">Conecta con Google para usar el registro.</p></div>
-          <details class="ayuda">
-            <summary>Gestionar etiquetas</summary>
-            <p class="muted small">Quitar una etiqueta de la lista no la borra de las visitas que ya la tienen.</p>
-            <div id="gestionEtiquetas" class="chips"></div>
-          </details>
+          <label>Operador <select id="buscaOperador"><option value="">Todos</option></select></label>
+          <label>Desde <input id="buscaDesde" type="date"></label>
+          <label>Hasta <input id="buscaHasta" type="date"></label>
         </div>
+        <div class="campo">
+          <span class="campo-label">Filtrar por etiquetas (deben tener todas las marcadas)</span>
+          <div id="filtroEtiquetas" class="chips"></div>
+        </div>
+        <div class="barra-vista">
+          <div class="segmentado" role="group" aria-label="Vista del listado">
+            <button type="button" class="vista-reg" data-vreg="lista">☰ Lista</button>
+            <button type="button" class="vista-reg" data-vreg="tabla">▦ Tabla</button>
+            <button type="button" class="vista-reg" data-vreg="kanban">▥ Kanban</button>
+          </div>
+          <label id="kanbanPorBox" class="op-label hidden">Columnas por
+            <select id="kanbanPor">
+              <option value="estado">Estado</option>
+              <option value="operador">Operador</option>
+            </select>
+          </label>
+          <span id="contadorRegistro" class="muted small"></span>
+          <button id="btnLimpiarBusqueda" class="btn ghost small" type="button">Limpiar filtros</button>
+        </div>
+        <div id="listaRegistro" class="lista"><p class="muted">Conecta con Google para usar el registro.</p></div>
+        <details class="ayuda">
+          <summary>Gestionar etiquetas</summary>
+          <p class="muted small">Quitar una etiqueta de la lista no la borra de las visitas que ya la tienen.</p>
+          <div id="gestionEtiquetas" class="chips"></div>
+        </details>
       </div>
     </section>
 
@@ -345,6 +319,49 @@
       </div>
     </section>
   </main>
+
+  <!-- Ficha de visita (nueva o edición) -->
+  <dialog id="dlgVisita" class="dlg-ancho">
+    <form id="formRegistro" class="dlg">
+      <div class="card-head">
+        <h2 id="tituloFormRegistro">Nueva visita a la tienda</h2>
+        <button type="button" class="btn ghost small" id="btnCerrarVisita" aria-label="Cerrar">✕</button>
+      </div>
+      <input type="hidden" name="id">
+      <div class="row">
+        <label>Fecha <input type="date" name="fecha" required></label>
+        <label>Hora <input type="time" name="hora" required></label>
+        <button type="button" class="btn ghost" data-ahora="formRegistro" title="Poner la fecha y hora actuales">🕒 Ahora</button>
+      </div>
+      <p id="avisoHoraReg" class="muted small">La hora se actualiza sola mientras no la cambies.</p>
+      <div class="row">
+        <label>Cliente <input name="cliente" list="dlClientes" autocomplete="off" placeholder="Nombre"></label>
+        <label>Teléfono <input name="telefono" type="tel" placeholder="600 000 000"></label>
+      </div>
+      <label>Atendido por <select name="operador" class="sel-operador"></select></label>
+      <label>Qué necesita <textarea name="necesidad" rows="3" required placeholder="Ej.: Grifo monomando para fregadero, que encaje en agujero de 35 mm"></textarea></label>
+      <div class="campo">
+        <span class="campo-label">Etiquetas</span>
+        <div id="regEtiquetas" class="chips"></div>
+        <div class="row tight">
+          <input id="inpNuevaEtiqueta" placeholder="Nueva etiqueta" autocomplete="off">
+          <button id="btnNuevaEtiqueta" class="btn ghost" type="button">Añadir</button>
+        </div>
+      </div>
+      <label>Estado
+        <select name="estado">
+          <option>Pendiente</option>
+          <option>Resuelto</option>
+        </select>
+      </label>
+      <label>Notas <textarea name="notas" rows="2" placeholder="Precio dado, encargado a proveedor, etc."></textarea></label>
+      <div class="row tight">
+        <button class="btn" type="submit" id="btnGuardarRegistro">Guardar visita</button>
+        <button class="btn ghost" type="button" id="btnCancelarRegistro">Cancelar</button>
+      </div>
+    </form>
+    <div id="fichaExtra" class="ficha-extra hidden"></div>
+  </dialog>
 
   <!-- Diálogo WhatsApp -->
   <dialog id="dlgWA">
