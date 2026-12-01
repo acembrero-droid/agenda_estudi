@@ -48,11 +48,7 @@
         <input id="buscaTexto" type="search" placeholder="Buscar por cliente, teléfono, lo que pidió o el seguimiento…" autocomplete="off">
         <div class="row">
           <label>Estado
-            <select id="buscaEstado">
-              <option value="todos">Todos</option>
-              <option>Pendiente</option>
-              <option>Resuelto</option>
-            </select>
+            <select id="buscaEstado"><option value="todos">Todos</option></select>
           </label>
           <label>Operador <select id="buscaOperador"><option value="">Todos</option></select></label>
           <label>Desde <input id="buscaDesde" type="date"></label>
@@ -279,6 +275,24 @@
         </form>
       </div>
       <div class="card">
+        <h2>Estados de las visitas</h2>
+        <p class="muted small">El orden de la lista es el del trabajo y el de las columnas del kanban. Una visita nueva empieza en el primer estado. Marca como <strong>final</strong> los estados en los que la visita está terminada: se ven atenuadas y el filtro "Sin terminar" las oculta.</p>
+        <div id="listaEstados" class="lista"></div>
+        <form id="formEstado" class="sub-form">
+          <input type="hidden" name="idx">
+          <div class="row">
+            <label>Nombre <input name="nombre" required maxlength="40" placeholder="Ej.: Pedido al proveedor"></label>
+            <label class="color-label">Color <input name="color" type="color" value="#7c3aed"></label>
+          </div>
+          <div id="paletaEstado" class="chips"></div>
+          <label class="check"><input type="checkbox" name="final"> Estado final (la visita está terminada)</label>
+          <div class="row tight">
+            <button class="btn" type="submit" id="btnGuardarEstado">Añadir estado</button>
+            <button class="btn ghost hidden" type="button" id="btnCancelarEstado">Cancelar</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
         <h2>Usar la app en el móvil</h2>
         <p class="muted small">Escanea este código con la cámara del móvil: abre la app con el ID de Google ya puesto. Después pulsa "Conectar con Google" con la misma cuenta de Google.</p>
         <div id="qrConfig" class="qr-box"></div>
@@ -349,10 +363,7 @@
         </div>
       </div>
       <label>Estado
-        <select name="estado">
-          <option>Pendiente</option>
-          <option>Resuelto</option>
-        </select>
+        <select name="estado" class="sel-estado"></select>
       </label>
       <label>Notas <textarea name="notas" rows="2" placeholder="Precio dado, encargado a proveedor, etc."></textarea></label>
       <div class="row tight">

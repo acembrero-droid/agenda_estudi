@@ -108,8 +108,21 @@ En **Ajustes → Calendarios** eliges dónde se guarda cada tipo de cita. Recomi
 - **Tres formas de ver el listado** (se recuerda la última elegida en cada dispositivo):
   - **Lista:** tarjetas con todos los datos, botones y el seguimiento desplegable.
   - **Tabla:** una fila por visita. Pulsa el título de una columna para ordenar por ella; vuelve a pulsarlo para invertir el orden.
-  - **Kanban:** columnas por **estado** (Pendiente / Resuelto) o por **operador**. En el ordenador, arrastra una tarjeta a otra columna para cambiarle el estado o el operador; en el móvil, usa el desplegable de cada tarjeta. Si el kanban tiene más columnas de las que caben, se desplaza de lado.
-- Los filtros de búsqueda (texto, estado, operador, fechas y etiquetas) se aplican a las tres vistas.
+  - **Kanban:** columnas por **estado** (en el orden de Ajustes) o por **operador**. En el ordenador, arrastra una tarjeta a otra columna para cambiarle el estado o el operador; en el móvil, usa el desplegable de cada tarjeta. Si el kanban tiene más columnas de las que caben, se desplaza de lado.
+- Los filtros de búsqueda (texto, estado, operador, fechas y etiquetas) se aplican a las tres vistas. En **Estado**, la opción **Sin terminar** muestra todas las visitas que no están en un estado final.
+- **Cambiar el estado:** en la ficha, con el desplegable de cada tarjeta de la lista o arrastrando en el kanban.
+
+### Estados de las visitas
+
+En **Ajustes → Estados de las visitas** defines los pasos por los que pasa una visita. Vienen estos, que puedes cambiar: *Pendiente → Pedido al proveedor → Avisado al cliente → Resuelto*.
+
+- **Orden:** el de la lista (botón ↑ para subir). Es el orden de las columnas del kanban, y una visita nueva empieza en el primer estado.
+- **Color:** se usa en las etiquetas de estado y en la cabecera de cada columna del kanban.
+- **Estado final:** marca los estados en los que la visita está terminada (por ejemplo, Resuelto). Esas visitas se ven atenuadas y el filtro **Sin terminar** las oculta.
+- **Renombrar** un estado: la app pregunta si quieres cambiar también las visitas que lo tienen.
+- **Eliminar** un estado: las visitas que lo tienen lo conservan y se ven en gris, con una columna "(fuera de la lista)" en el kanban, hasta que les cambies el estado.
+- Los estados se guardan en la pestaña **Estados** de la hoja de datos, así que son los mismos en todos los dispositivos.
+- Los estados de las **reparaciones** de la agenda (Recibido, En reparación…) son otros y no se configuran aquí.
 - **Fecha y hora** se rellenan solas con el momento actual.
 - Si escribes el nombre de un cliente que ya vino, el teléfono se completa solo.
 - **Etiquetas:** pulsa las que quieras para marcarlas, o escribe una nueva y pulsa **Añadir**. Para quitar una de la lista, ve a **Gestionar etiquetas**; las visitas que ya la tienen la conservan.

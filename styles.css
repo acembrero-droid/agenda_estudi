@@ -276,3 +276,11 @@ dialog.dlg-ancho { width: min(760px, calc(100% - 24px)); }
 .kc-mover { width: auto; max-width: 130px; font-size: 0.78rem; padding: 2px 6px; }
 .kanban, .tabla-wrap { min-width: 0; max-width: 100%; }
 .barra-vista > label { flex: none; }
+
+/* --- v7: estados configurables --- */
+.etiqueta.est { color: var(--c); border-color: var(--c); }
+.etiqueta.est.final { background: var(--c); color: #fff; }
+.sel-mini { width: auto; font-size: 0.82rem; padding: 4px 8px; }
+label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 0.9rem; }
+label.check input { width: auto; }
+.btn:disabled { opacity: .4; cursor: default; }

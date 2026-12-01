@@ -33,6 +33,7 @@ const HOJAS = {
   Plantillas: ['Nombre', 'Texto'],
   Proveedores: ['Nombre', 'URL de búsqueda', 'Activo'],
   Operadores: ['Nombre', 'Color'],
+  Estados: ['Estado', 'Color', 'Final'],
   Acciones: ['ID', 'Visita (ID)', 'Fecha', 'Acción', 'Operador', 'Cliente (referencia)'],
 };
 const NOMBRE_CARPETA = 'Agenda Ferretería – Fotos';
@@ -331,7 +332,11 @@ async function iniciarHoja() {
 /* Etiquetas, plantillas y proveedores: la hoja manda; el navegador guarda una copia
    para funcionar antes de conectar. Si la hoja está vacía (primera vez), se rellena con la copia local. */
 async function sincronizarListas() {
-  const [eti, pla, pro, ope] = await Promise.all([leer('Etiquetas!A2:A'), leer('Plantillas!A2:B'), leer('Proveedores!A2:C'), leer('Operadores!A2:B')]);
+  const [eti, pla, pro, ope, est] = await Promise.all([leer('Etiquetas!A2:A'), leer('Plantillas!A2:B'), leer('Proveedores!A2:C'), leer('Operadores!A2:B'), leer('Estados!A2:C')]);
+  if (est.length) estados = est.filter((f) => f[0]).map((f) => ({ nombre: String(f[0]).trim(), color: colorValido(f[1]), final: norm(f[2]) === 'si' }));
+  else await reescribir('Estados', estados.map(aFilaEstado));
+  store.set('estados', estados);
+  pintarEstados();
   if (ope.length) operadores = ope.filter((f) => f[0]).map((f) => ({ nombre: String(f[0]).trim(), color: colorValido(f[1]) }));
   else if (operadores.length) await reescribir('Operadores', operadores.map((o) => [o.nombre, o.color]));
   store.set('operadores', operadores);
@@ -362,7 +367,7 @@ const filtroEtiquetas = new Set();
 const aFila = (r) => [r.id, r.fecha, r.cliente, r.telefono, r.necesidad, r.etiquetas.join(', '), r.estado, r.notas, r.operador || ''];
 const deFila = (f) => ({
   id: f[0] || '', fecha: f[1] || '', cliente: f[2] || '', telefono: f[3] || '', necesidad: f[4] || '',
-  etiquetas: String(f[5] || '').split(',').map((s) => s.trim()).filter(Boolean), estado: f[6] || 'Pendiente', notas: f[7] || '',
+  etiquetas: String(f[5] || '').split(',').map((s) => s.trim()).filter(Boolean), estado: f[6] || estadoInicial(), notas: f[7] || '',
   operador: f[8] || '',
 });
 
@@ -374,7 +379,7 @@ async function cargarRegistros() {
     const [regs, accs] = await Promise.all([cargRegistrosRaw(), leer('Acciones!A2:F')]);
     registros = regs;
     acciones = accs.filter((f) => f[0]).map(accDeFila);
-    pintarRegistros(); pintarEtiquetas(); pintarClientes(); pintarSelectsOperador();
+    pintarRegistros(); pintarEtiquetas(); pintarClientes(); pintarSelectsOperador(); pintarEstados();
   } catch (e) { $('#listaRegistro').innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
 async function filaEn(hoja, id) {
@@ -616,6 +621,7 @@ function resetFormRegistro() {
   ponerAhora(formReg); horaRegManual = false; avisoHoraReg();
   selEtiquetasForm.clear(); pintarEtiquetas();
   ponerOperador(formReg.operador, operadorActual());
+  ponerEstado(formReg.estado, estadoInicial());
   $('#tituloFormRegistro').textContent = 'Nueva visita a la tienda';
   $('#btnGuardarRegistro').textContent = 'Guardar visita';
   $('#fichaExtra').classList.add('hidden'); $('#fichaExtra').innerHTML = '';
@@ -688,7 +694,7 @@ function editarRegistro(r) {
   const [f, h] = r.fecha.split(' ');
   formReg.fecha.value = f || hoyISO(); formReg.hora.value = h || '';
   formReg.cliente.value = r.cliente; formReg.telefono.value = r.telefono;
-  formReg.necesidad.value = r.necesidad; formReg.estado.value = r.estado; formReg.notas.value = r.notas;
+  formReg.necesidad.value = r.necesidad; ponerEstado(formReg.estado, r.estado); formReg.notas.value = r.notas;
   ponerOperador(formReg.operador, r.operador);
   selEtiquetasForm.clear();
   r.etiquetas.forEach((e) => {
@@ -715,7 +721,7 @@ function filtrarRegistros() {
   const textoAcciones = new Map();
   if (palabras.length) acciones.forEach((a) => textoAcciones.set(a.visita, (textoAcciones.get(a.visita) || '') + ' ' + a.texto));
   return registros.filter((r) => {
-    if (est !== 'todos' && r.estado !== est) return false;
+    if (est === '__abiertas' ? esFinal(r.estado) : est !== 'todos' && r.estado !== est) return false;
     if (ope && r.operador !== ope) return false;
     const dia = r.fecha.slice(0, 10);
     if (desde && dia < desde) return false;
@@ -735,10 +741,10 @@ let kanbanPor = store.get('kanbanPor', 'estado');
 let ordenTabla = store.get('ordenTabla', { campo: 'fecha', dir: -1 });
 
 const htmlTarjetaLista = (r) => `
-    <div class="item registro ${r.estado === 'Resuelto' ? 'resuelto' : ''}" data-abrir="${esc(r.id)}">
+    <div class="item registro ${esFinal(r.estado) ? 'resuelto' : ''}" data-abrir="${esc(r.id)}">
       <div class="linea1">
         <span class="titulo">${esc(r.cliente || 'Sin nombre')} · <span class="muted">${esc(fmtFechaRegistro(r.fecha))}</span></span>
-        <span>${badgeOp(r.operador)} <span class="etiqueta ${r.estado === 'Resuelto' ? 'listo' : 'estado'}">${esc(r.estado)}</span></span>
+        <span>${badgeOp(r.operador)} ${badgeEstado(r.estado)}</span>
       </div>
       <div class="texto">${esc(r.necesidad)}</div>
       ${r.etiquetas.length ? `<div class="chips mini">${r.etiquetas.map((e) => `<button type="button" class="chip tag" data-tagfiltro="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}
@@ -746,7 +752,7 @@ const htmlTarjetaLista = (r) => `
       ${r.notas ? `<div class="meta">${esc(r.notas)}</div>` : ''}
       <div class="acciones">
         <button class="btn ghost small" data-reg="editar" data-id="${esc(r.id)}">Editar</button>
-        <button class="btn ghost small" data-reg="estado" data-id="${esc(r.id)}">${r.estado === 'Resuelto' ? 'Marcar pendiente' : 'Marcar resuelto'}</button>
+        <select class="sel-mini" data-estado-de="${esc(r.id)}" aria-label="Cambiar estado" title="Cambiar estado">${opcionesEstado(r.estado)}</select>
         ${r.telefono ? `<button class="btn ghost small wa" data-wa="reg:${esc(r.id)}">WhatsApp</button>` : ''}
         ${botonFotos('reg:' + r.id, (r.cliente || 'Visita') + ' · ' + r.necesidad.split('\n')[0].slice(0, 40))}
         ${r.cliente || r.telefono ? `<button class="btn ghost small" data-reg="historial" data-id="${esc(r.id)}">Historial del cliente</button>` : ''}
@@ -765,6 +771,7 @@ function valorOrden(r, campo) {
   if (campo === 'seguimiento') { const l = accionesDe(r.id); return l.length ? l[l.length - 1].fecha : ''; }
   if (campo === 'etiquetas') return norm(r.etiquetas.join(', '));
   if (campo === 'fecha') return r.fecha;
+  if (campo === 'estado') { const i = estados.findIndex((e) => e.nombre === r.estado); return String(i < 0 ? 99 : i).padStart(2, '0'); } // orden del flujo
   return norm(r[campo]);
 }
 function htmlTabla(lista) {
@@ -775,14 +782,14 @@ function htmlTabla(lista) {
   return `<div class="tabla-wrap"><table class="tabla-reg"><thead><tr>${cab}</tr></thead><tbody>${filas.map((r) => {
     const acc = accionesDe(r.id); const ult = acc[acc.length - 1];
     const nf = numFotos('reg:' + r.id);
-    return `<tr data-abrir="${esc(r.id)}" tabindex="0" class="${r.estado === 'Resuelto' ? 'resuelto' : ''}">
+    return `<tr data-abrir="${esc(r.id)}" tabindex="0" class="${esFinal(r.estado) ? 'resuelto' : ''}">
       <td class="nowrap">${esc(fmtFechaRegistro(r.fecha))}</td>
       <td><strong>${esc(r.cliente || '—')}</strong></td>
       <td class="nowrap">${esc(r.telefono)}</td>
       <td class="col-texto" title="${esc(r.necesidad)}">${esc(r.necesidad.length > 90 ? r.necesidad.slice(0, 90) + '…' : r.necesidad)}${nf ? ` <span class="muted">📷${nf}</span>` : ''}</td>
       <td>${r.etiquetas.map((e) => `<span class="chip tag estatica">${esc(e)}</span>`).join(' ')}</td>
       <td>${badgeOp(r.operador)}</td>
-      <td><span class="etiqueta ${r.estado === 'Resuelto' ? 'listo' : 'estado'}">${esc(r.estado)}</span></td>
+      <td>${badgeEstado(r.estado)}</td>
       <td class="col-texto">${ult ? `<span class="muted small">${acc.length} · ${esc(fmtFechaRegistro(ult.fecha))}</span><br>${esc(resumenAccion(ult))}` : '<span class="muted small">—</span>'}</td>
     </tr>`;
   }).join('')}</tbody></table></div>`;
@@ -802,18 +809,19 @@ function columnasKanban(lista) {
     const nombres = [...new Set([...operadores.map((o) => o.nombre), ...lista.map((r) => r.operador).filter(Boolean)])];
     return [...nombres.map((n) => ({ valor: n, titulo: n, color: colorOperador(n) })), { valor: '', titulo: 'Sin operador' }];
   }
-  return [...new Set(['Pendiente', 'Resuelto', ...lista.map((r) => r.estado)])].map((e) => ({ valor: e, titulo: e }));
+  const nombres = [...new Set([...estados.map((e) => e.nombre), ...lista.map((r) => r.estado).filter(Boolean)])];
+  return nombres.map((n) => ({ valor: n, titulo: n + (estadoCfg(n) ? '' : ' (fuera de la lista)'), color: estadoCfg(n)?.color || '#888888' }));
 }
 function htmlKCard(r, cols) {
   const nAcc = accionesDe(r.id).length;
   const nf = numFotos('reg:' + r.id);
   const valor = r[kanbanPor] || '';
-  return `<div class="kcard ${r.estado === 'Resuelto' ? 'resuelto' : ''}" draggable="true" data-abrir="${esc(r.id)}" data-id="${esc(r.id)}" tabindex="0">
+  return `<div class="kcard ${esFinal(r.estado) ? 'resuelto' : ''}" draggable="true" data-abrir="${esc(r.id)}" data-id="${esc(r.id)}" tabindex="0">
     <div class="kc-cab"><strong>${esc(r.cliente || 'Sin nombre')}</strong><span class="muted small">${esc(fmtFechaRegistro(r.fecha))}</span></div>
     <div class="kc-texto">${esc(r.necesidad)}</div>
     ${r.etiquetas.length ? `<div class="chips mini">${r.etiquetas.map((e) => `<span class="chip tag estatica">${esc(e)}</span>`).join('')}</div>` : ''}
     <div class="kc-pie">
-      <span>${kanbanPor === 'estado' ? badgeOp(r.operador) : `<span class="etiqueta ${r.estado === 'Resuelto' ? 'listo' : 'estado'}">${esc(r.estado)}</span>`}
+      <span>${kanbanPor === 'estado' ? badgeOp(r.operador) : badgeEstado(r.estado)}
         ${nAcc ? `<span class="muted small" title="Acciones de seguimiento">📝${nAcc}</span>` : ''}
         ${nf ? `<span class="muted small" title="Fotos">📷${nf}</span>` : ''}</span>
       <select class="kc-mover" data-mover="${esc(r.id)}" aria-label="Mover a otra columna" title="Mover a">
@@ -832,10 +840,10 @@ function htmlKanban(lista) {
     </section>`;
   }).join('')}</div>`;
 }
-async function moverVisita(id, valor) {
+async function moverVisita(id, valor, campo = kanbanPor) {
   const r = registros.find((x) => x.id === id);
-  if (!r || (r[kanbanPor] || '') === valor) return;
-  const nuevo = { ...r, [kanbanPor]: valor };
+  if (!r || (r[campo] || '') === valor) return;
+  const nuevo = { ...r, [campo]: valor };
   registros = registros.map((x) => (x.id === id ? nuevo : x));
   pintarRegistros();
   try {
@@ -875,6 +883,8 @@ document.addEventListener('drop', (e) => {
 document.addEventListener('change', (e) => {
   const s = e.target.closest?.('[data-mover]');
   if (s) moverVisita(s.dataset.mover, s.value);
+  const se = e.target.closest?.('[data-estado-de]');
+  if (se) moverVisita(se.dataset.estadoDe, se.value, 'estado');
 });
 
 /* ---------- abrir la ficha al tocar una visita (en cualquier vista) ---------- */
@@ -947,12 +957,6 @@ document.addEventListener('click', async (e) => {
   if (!r) return;
   switch (a.dataset.reg) {
     case 'editar': editarRegistro(r); break;
-    case 'estado': {
-      const nuevo = { ...r, estado: r.estado === 'Resuelto' ? 'Pendiente' : 'Resuelto' };
-      try { await guardarRegistro(nuevo, false); registros = registros.map((x) => (x.id === r.id ? nuevo : x)); pintarRegistros(); toast('Estado: ' + nuevo.estado); }
-      catch (err) { toast(err.message); }
-      break;
-    }
     case 'historial':
       cerrarFicha(true);
       $('#buscaTexto').value = r.telefono ? r.telefono.replace(/\D/g, '') : r.cliente;
@@ -1553,6 +1557,130 @@ $('#selOperador').addEventListener('change', (e) => {
 });
 
 /* =====================================================================
+   ESTADOS DE LAS VISITAS (configurables en Ajustes)
+   El orden es el del flujo de trabajo y el de las columnas del kanban.
+   "final" = la visita está terminada (se atenúa y el filtro "Sin terminar" la oculta).
+   ===================================================================== */
+const ESTADOS_INICIALES = [
+  { nombre: 'Pendiente', color: '#ea580c', final: false },
+  { nombre: 'Pedido al proveedor', color: '#7c3aed', final: false },
+  { nombre: 'Avisado al cliente', color: '#0891b2', final: false },
+  { nombre: 'Resuelto', color: '#16a34a', final: true },
+];
+let estados = store.get('estados', null) || structuredClone(ESTADOS_INICIALES);
+const aFilaEstado = (e) => [e.nombre, e.color, e.final ? 'sí' : 'no'];
+const estadoCfg = (n) => estados.find((e) => e.nombre === n);
+const esFinal = (n) => !!estadoCfg(n)?.final;
+const estadoInicial = () => estados[0]?.nombre || 'Pendiente';
+const nVisitas = (n) => `${n} ${n === 1 ? 'visita' : 'visitas'}`;
+function badgeEstado(n) {
+  const cfg = estadoCfg(n);
+  return `<span class="etiqueta est ${cfg?.final ? 'final' : ''}" style="--c:${colorValido(cfg?.color)}"${cfg ? '' : ' title="Este estado ya no está en la lista de Ajustes"'}>${esc(n || '—')}</span>`;
+}
+function opcionesEstado(seleccionado) {
+  const nombres = estados.map((e) => e.nombre);
+  if (seleccionado && !nombres.includes(seleccionado)) nombres.push(seleccionado); // eliminado de la lista
+  return nombres.map((n) => `<option value="${esc(n)}" ${n === seleccionado ? 'selected' : ''}>${esc(n)}</option>`).join('');
+}
+function ponerEstado(sel, n) { sel.innerHTML = opcionesEstado(n); sel.value = n; }
+function pintarSelectsEstado() {
+  $$('.sel-estado').forEach((sel) => ponerEstado(sel, sel.value || estadoInicial()));
+  const f = $('#buscaEstado');
+  const prev = f.value;
+  const nombres = [...new Set([...estados.map((e) => e.nombre), ...registros.map((r) => r.estado).filter(Boolean)])];
+  f.innerHTML = '<option value="todos">Todos</option><option value="__abiertas">Sin terminar</option>'
+    + nombres.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  f.value = ['todos', '__abiertas', ...nombres].includes(prev) ? prev : 'todos';
+}
+function pintarEstados() {
+  const usos = (n) => registros.filter((r) => r.estado === n).length;
+  $('#listaEstados').innerHTML = estados.map((e, i) => `
+    <div class="prov">
+      <div class="info">${badgeEstado(e.nombre)} ${e.final ? '<span class="muted small">· final</span>' : ''}
+        ${hojaOk ? `<span class="muted small">· ${nVisitas(usos(e.nombre))}</span>` : ''}</div>
+      <div class="row tight">
+        <button class="btn ghost small" data-est="subir" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="Subir">↑</button>
+        <button class="btn ghost small" data-est="editar" data-i="${i}">Editar</button>
+        <button class="btn ghost small danger" data-est="borrar" data-i="${i}" ${estados.length < 2 ? 'disabled' : ''}>Eliminar</button>
+      </div>
+    </div>`).join('');
+  pintarSelectsEstado();
+}
+function guardarEstados() {
+  store.set('estados', estados);
+  guardarEnHoja('Estados', estados.map(aFilaEstado));
+  pintarEstados();
+  pintarRegistros();
+}
+// Cambia el estado en todas las visitas que lo tienen (al renombrarlo en Ajustes).
+async function renombrarEstadoEnVisitas(viejo, nuevo) {
+  const afectadas = registros.filter((r) => r.estado === viejo);
+  if (!afectadas.length) return 0;
+  const col = await leer('Registro!A:A');
+  const data = afectadas.map((r) => {
+    const i = col.findIndex((f) => f[0] === r.id);
+    return i >= 1 ? { range: `Registro!G${i + 1}`, values: [[nuevo]] } : null;
+  }).filter(Boolean);
+  if (data.length) {
+    await api(`${SHEETS_API}/${hojaId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+  }
+  registros = registros.map((r) => (r.estado === viejo ? { ...r, estado: nuevo } : r));
+  return data.length;
+}
+function resetFormEstado() {
+  const f = $('#formEstado');
+  f.reset(); f.idx.value = '';
+  f.color.value = PALETA.find((c) => !estados.some((e) => e.color.toLowerCase() === c)) || PALETA[0];
+  $('#btnGuardarEstado').textContent = 'Añadir estado';
+  $('#btnCancelarEstado').classList.add('hidden');
+}
+$('#paletaEstado').innerHTML = PALETA.map((c) => `<button type="button" class="swatch" data-color="${c}" style="background:${c}" aria-label="Color ${c}"></button>`).join('');
+$('#paletaEstado').addEventListener('click', (e) => { const b = e.target.closest('[data-color]'); if (b) $('#formEstado').color.value = b.dataset.color; });
+$('#btnCancelarEstado').addEventListener('click', resetFormEstado);
+$('#formEstado').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const nombre = f.nombre.value.trim().replace(/\s+/g, ' ');
+  const idx = f.idx.value === '' ? -1 : Number(f.idx.value);
+  if (!nombre) return;
+  if (estados.some((x, i) => i !== idx && norm(x.nombre) === norm(nombre))) { toast('Ya hay un estado con ese nombre.'); return; }
+  const nuevo = { nombre, color: colorValido(f.color.value), final: f.final.checked };
+  if (idx >= 0) {
+    const viejo = estados[idx].nombre;
+    estados[idx] = nuevo;
+    const n = registros.filter((r) => r.estado === viejo).length;
+    if (viejo !== nombre && n && hojaOk && confirm(`${n === 1 ? 'Una visita tiene' : n + ' visitas tienen'} el estado "${viejo}". ¿Cambiar${n === 1 ? 'la' : 'las'} también a "${nombre}"?`)) {
+      try { await renombrarEstadoEnVisitas(viejo, nombre); toast(n === 1 ? 'Visita actualizada' : `${n} visitas actualizadas`); }
+      catch (err) { toast('No se pudieron actualizar las visitas: ' + err.message); }
+    }
+  } else {
+    estados.push(nuevo);
+  }
+  guardarEstados(); resetFormEstado();
+  if (idx < 0) toast(`Estado "${nombre}" añadido`);
+});
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-est]');
+  if (!a) return;
+  const i = Number(a.dataset.i);
+  const est = estados[i];
+  if (a.dataset.est === 'subir') {
+    if (i > 0) { [estados[i - 1], estados[i]] = [estados[i], estados[i - 1]]; guardarEstados(); }
+  } else if (a.dataset.est === 'borrar') {
+    if (estados.length < 2) return;
+    const n = registros.filter((r) => r.estado === est.nombre).length;
+    if (!confirm(`¿Eliminar el estado "${est.nombre}"?` + (n ? `\n${n === 1 ? 'Una visita lo tiene: lo conservará y se verá' : n + ' visitas lo tienen: lo conservarán y se verán'} en gris hasta que le${n === 1 ? '' : 's'} cambies el estado.` : ''))) return;
+    estados.splice(i, 1); guardarEstados();
+  } else {
+    const f = $('#formEstado');
+    f.idx.value = i; f.nombre.value = est.nombre; f.color.value = est.color; f.final.checked = est.final;
+    $('#btnGuardarEstado').textContent = 'Guardar cambios';
+    $('#btnCancelarEstado').classList.remove('hidden');
+    f.nombre.focus();
+  }
+});
+
+/* =====================================================================
    FOTOS (Google Drive, carpeta "Agenda Ferretería – Fotos")
    Cada foto lleva en sus propiedades la ficha a la que pertenece:
    reg:<id> para visitas del registro, ev:<id> para citas y reparaciones.
@@ -1893,6 +2021,8 @@ $('#inpImportar').addEventListener('change', async (e) => {
 leerEnlace();
 pintarOperadores();
 resetFormOperador();
+pintarEstados();
+resetFormEstado();
 pintarQRConfig();
 resetFormRegistro();
 ponerOperador(formCita.operador, operadorActual());
