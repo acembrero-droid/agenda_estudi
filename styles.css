@@ -284,3 +284,12 @@ dialog.dlg-ancho { width: min(760px, calc(100% - 24px)); }
 label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 0.9rem; }
 label.check input { width: auto; }
 .btn:disabled { opacity: .4; cursor: default; }
+
+/* --- v8: documentos además de fotos --- */
+.foto.doc .doc-icono {
+  aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 2.4rem; text-decoration: none; background: var(--bg); color: var(--text);
+}
+.foto.doc .doc-icono span { font-size: 0.75rem; font-weight: 700; color: var(--muted); letter-spacing: .05em; }
+.foto .pie strong { color: var(--text); overflow-wrap: anywhere; }
+.row > label.btn.file { flex: 0 0 auto; }

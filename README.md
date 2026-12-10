@@ -14,7 +14,7 @@ Una app web para la tienda:
   Todas pueden llevar la **dirección** del cliente (con enlace a Google Maps) y el **operador asignado**.
 - **WhatsApp:** botón en cada visita, cita o reparación que abre WhatsApp con el mensaje ya escrito a partir de una plantilla editable. Al marcar una reparación como "Listo para recoger", la app ofrece avisar al cliente.
 - **Operadores:** das de alta a las personas que atienden, cada una con su color. Al elegir quién está usando la app, cambia el color de la cabecera y del fondo, y su nombre queda guardado en cada visita y cita.
-- **Fotos:** cada visita, cita o reparación puede tener fotos con una descripción. Se hacen con el móvil (también escaneando un código QR desde el ordenador) y se guardan en tu Google Drive.
+- **Fotos y documentos:** cada visita, cita o reparación puede tener fotos y documentos (PDF, Word, Excel…) con una descripción. Se hacen con el móvil (también escaneando un código QR desde el ordenador) y se guardan en tu Google Drive.
 - **Llaves en bruto:** escribes la referencia y la buscas de una vez en todos tus proveedores (Ibermadrid, Marcabel, Illanes…). Puedes añadir, editar, desactivar o eliminar proveedores.
 
 ### Dónde se guarda cada cosa
@@ -23,7 +23,7 @@ Una app web para la tienda:
 |---|---|
 | Citas, visitas a clientes y reparaciones | Tu **Google Calendar** |
 | Registro de visitas, acciones de seguimiento, etiquetas, plantillas de WhatsApp, proveedores y operadores | Una hoja de cálculo de tu **Google Drive** llamada **"Agenda Ferretería – Datos"**, que crea la app sola |
-| Fotos | La carpeta **"Agenda Ferretería – Fotos"** de tu Google Drive |
+| Fotos y documentos | La carpeta **"Agenda Ferretería – Fotos"** de tu Google Drive |
 | ID de Google, operador elegido, nombre del negocio y búsquedas recientes de llaves | Solo en el navegador de cada dispositivo |
 
 Como todo está en tu cuenta de Google, lo ves igual en el ordenador, el móvil y la tablet. La hoja de cálculo también se puede abrir directamente en Google Sheets para filtrar, imprimir o exportar a Excel.
@@ -85,14 +85,24 @@ En **Ajustes → Operadores** das de alta a cada persona con su nombre y un colo
 
 > **Importante: los operadores no son cuentas con contraseña.** Sirven para saber quién hizo cada cosa, no para impedir el acceso. Cualquiera que use la app puede elegir cualquier nombre. La app está pensada para que la tienda use **una sola cuenta de Google** en todos los dispositivos. Si cada persona entrara con su propia cuenta de Google, no vería la hoja de datos ni la carpeta de fotos, que son de la cuenta que las creó.
 
-## 4. Fotos
+## 4. Fotos y documentos
 
-Cada visita del registro, cita y reparación tiene un botón **📷 Fotos**:
+Cada visita del registro, cita y reparación tiene un botón **📎 Archivos** (entre paréntesis, cuántos tiene):
 
-- **Desde el móvil:** abre la ficha, pulsa **📷 Fotos → Hacer foto** y se abre la cámara. Puedes añadir una descripción (medida, referencia de la pieza…).
-- **Desde el ordenador:** en la ventana de fotos, abre **Hacer la foto con el móvil (código QR)** y escanéalo con el móvil. El móvil abre directamente esa ficha: pulsas **Conectar con Google**, haces la foto, y en el ordenador aparece sola en unos segundos.
+- **📷 Hacer foto:** en el móvil abre la cámara.
+- **🖼️ Fotos de la galería:** elige una o varias fotos ya hechas.
+- **📄 Documento:** cualquier otro archivo: PDF, Word, Excel, presupuestos, facturas, manuales… También se pueden elegir varios a la vez.
+- **Descripción (opcional):** se aplica a lo que subas a continuación (por ejemplo, "Factura del proveedor").
+- **Desde el ordenador con el móvil:** en la ventana de archivos, abre **Hacerlo desde el móvil (código QR)** y escanéalo. El móvil abre directamente esa ficha: pulsas **Conectar con Google**, haces la foto o eliges el archivo, y en el ordenador aparece solo en unos segundos.
 
-Las fotos se reducen antes de subirlas (a 1600 píxeles como mucho) para que suban rápido y no llenen el Drive. Se guardan en la carpeta **"Agenda Ferretería – Fotos"** de tu Google Drive. Si borras una visita o una cita, la app borra también sus fotos.
+Detalles:
+
+- Las **fotos** se reducen antes de subirlas (1600 píxeles como mucho) para que suban rápido. Los **documentos** se suben tal cual, sin modificarlos.
+- **Tamaño máximo: 50 MB por archivo.** Los archivos de más de 5 MB tardan más en subir, sobre todo con datos móviles.
+- **Abrir** muestra el archivo con el visor de Google Drive (PDF, Word, Excel e imágenes se ven sin descargarlos).
+- El **buscador del registro** también encuentra las visitas por el nombre o la descripción de sus archivos.
+- Si borras una visita o una cita, la app borra también sus fotos y documentos.
+- Todo se guarda en la carpeta **"Agenda Ferretería – Fotos"** de tu Google Drive y **ocupa espacio de tu cuenta de Google** (15 GB gratis, compartidos con Gmail y Google Fotos).
 
 ## 5. Calendarios
 

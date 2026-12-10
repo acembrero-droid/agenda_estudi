@@ -395,18 +395,19 @@
   <!-- Diálogo fotos -->
   <dialog id="dlgFotos">
     <form method="dialog" class="dlg">
-      <h2>Fotos · <span id="fotosTitulo"></span></h2>
+      <h2>Fotos y documentos · <span id="fotosTitulo"></span></h2>
       <div id="fotosGrid" class="fotos-grid"></div>
-      <label>Descripción de la foto (opcional) <input id="fotoDesc" placeholder="Ej.: medida del hueco, referencia de la pieza…"></label>
+      <label>Descripción (opcional) <input id="fotoDesc" placeholder="Ej.: medida del hueco, factura del proveedor, presupuesto…"></label>
       <div class="row tight">
         <label class="btn file">📷 Hacer foto<input id="fotoCamara" type="file" accept="image/*" capture="environment" hidden></label>
-        <label class="btn ghost file">Elegir de la galería<input id="fotoGaleria" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn ghost file">🖼️ Fotos de la galería<input id="fotoGaleria" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn ghost file">📄 Documento<input id="fotoDocumento" type="file" multiple hidden></label>
       </div>
       <p id="fotoEstado" class="muted small"></p>
       <details id="fotosQR" class="ayuda">
-        <summary>Hacer la foto con el móvil (código QR)</summary>
+        <summary>Hacerlo desde el móvil (código QR)</summary>
         <div id="qrFoto" class="qr-box"></div>
-        <p class="muted small">Escanéalo con la cámara del móvil, pulsa "Conectar con Google" y haz la foto. Aparecerá aquí sola en unos segundos.</p>
+        <p class="muted small">Escanéalo con la cámara del móvil, pulsa "Conectar con Google" y haz la foto o elige el documento. Aparecerá aquí solo en unos segundos.</p>
       </details>
       <div class="row tight">
         <button class="btn ghost" value="cerrar" formnovalidate>Cerrar</button>

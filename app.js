@@ -728,7 +728,8 @@ function filtrarRegistros() {
     if (hasta && dia > hasta) return false;
     if (filtroEtiquetas.size && ![...filtroEtiquetas].every((t) => r.etiquetas.some((e) => norm(e) === norm(t)))) return false;
     if (palabras.length) {
-      const texto = norm([r.cliente, r.telefono, r.telefono.replace(/\D/g, ''), r.necesidad, r.notas, r.etiquetas.join(' '), textoAcciones.get(r.id) || ''].join(' '));
+      const texto = norm([r.cliente, r.telefono, r.telefono.replace(/\D/g, ''), r.necesidad, r.notas, r.etiquetas.join(' '), textoAcciones.get(r.id) || '',
+        (fotosPorRef.get('reg:' + r.id) || []).map((f) => `${f.name || ''} ${f.description || ''}`).join(' ')].join(' '));
       if (!palabras.every((p) => texto.includes(p))) return false;
     }
     return true;
@@ -786,7 +787,7 @@ function htmlTabla(lista) {
       <td class="nowrap">${esc(fmtFechaRegistro(r.fecha))}</td>
       <td><strong>${esc(r.cliente || '—')}</strong></td>
       <td class="nowrap">${esc(r.telefono)}</td>
-      <td class="col-texto" title="${esc(r.necesidad)}">${esc(r.necesidad.length > 90 ? r.necesidad.slice(0, 90) + '…' : r.necesidad)}${nf ? ` <span class="muted">📷${nf}</span>` : ''}</td>
+      <td class="col-texto" title="${esc(r.necesidad)}">${esc(r.necesidad.length > 90 ? r.necesidad.slice(0, 90) + '…' : r.necesidad)}${nf ? ` <span class="muted" title="Archivos">📎${nf}</span>` : ''}</td>
       <td>${r.etiquetas.map((e) => `<span class="chip tag estatica">${esc(e)}</span>`).join(' ')}</td>
       <td>${badgeOp(r.operador)}</td>
       <td>${badgeEstado(r.estado)}</td>
@@ -823,7 +824,7 @@ function htmlKCard(r, cols) {
     <div class="kc-pie">
       <span>${kanbanPor === 'estado' ? badgeOp(r.operador) : badgeEstado(r.estado)}
         ${nAcc ? `<span class="muted small" title="Acciones de seguimiento">📝${nAcc}</span>` : ''}
-        ${nf ? `<span class="muted small" title="Fotos">📷${nf}</span>` : ''}</span>
+        ${nf ? `<span class="muted small" title="Archivos">📎${nf}</span>` : ''}</span>
       <select class="kc-mover" data-mover="${esc(r.id)}" aria-label="Mover a otra columna" title="Mover a">
         ${cols.map((c) => `<option value="${esc(c.valor)}" ${c.valor === valor ? 'selected' : ''}>${esc(c.titulo)}</option>`).join('')}
       </select>
@@ -975,7 +976,7 @@ document.addEventListener('click', async (e) => {
     case 'borrar':
       if (!confirm('¿Borrar esta visita del registro? No se puede deshacer.'
         + (accionesDe(r.id).length ? `\nTambién se borrarán sus ${accionesDe(r.id).length} acciones de seguimiento.` : '')
-        + (numFotos('reg:' + r.id) ? '\nTambién se borrarán sus fotos.' : ''))) return;
+        + (numFotos('reg:' + r.id) ? '\nTambién se borrarán sus fotos y documentos.' : ''))) return;
       try {
         await borrarRegistro(r.id); registros = registros.filter((x) => x.id !== r.id);
         const idsAcc = accionesDe(r.id).map((x) => x.id);
@@ -1307,7 +1308,7 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-accion="borrar"]');
   if (!el) return;
-  if (!confirm('¿Borrar esta cita de Google Calendar?' + (numFotos('ev:' + el.dataset.id) ? '\nTambién se borrarán sus fotos.' : ''))) return;
+  if (!confirm('¿Borrar esta cita de Google Calendar?' + (numFotos('ev:' + el.dataset.id) ? '\nTambién se borrarán sus fotos y documentos.' : ''))) return;
   try {
     await cal(`/calendars/${encodeURIComponent(el.dataset.cal)}/events/${encodeURIComponent(el.dataset.id)}`, { method: 'DELETE' });
     toast('Cita borrada');
@@ -1706,7 +1707,7 @@ async function listarFotos(extraQ) {
   let pageToken = '';
   do {
     const q = `'${qEsc(carpeta)}' in parents and trashed=false${extraQ ? ' and ' + extraQ : ''}`;
-    const r = await api(`${DRIVE_API}?q=${encodeURIComponent(q)}&pageSize=1000&orderBy=createdTime&fields=nextPageToken,files(id,description,appProperties,createdTime,webViewLink)${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
+    const r = await api(`${DRIVE_API}?q=${encodeURIComponent(q)}&pageSize=1000&orderBy=createdTime&fields=nextPageToken,files(id,name,mimeType,size,description,appProperties,createdTime,webViewLink)${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
     res.push(...(r.files || []));
     pageToken = r.nextPageToken || '';
   } while (pageToken);
@@ -1730,7 +1731,7 @@ async function cargarFotos(reintento = true) {
 const numFotos = (ref) => fotosPorRef.get(ref)?.length || 0;
 function botonFotos(ref, titulo) {
   const n = numFotos(ref);
-  return `<button class="btn ghost small" data-fotos="${esc(ref)}" data-titulo="${esc(titulo)}">📷 Fotos${n ? ` (${n})` : ''}</button>`;
+  return `<button class="btn ghost small" data-fotos="${esc(ref)}" data-titulo="${esc(titulo)}">📎 Archivos${n ? ` (${n})` : ''}</button>`;
 }
 function repintarConFotos() {
   pintarRegistros();
@@ -1748,25 +1749,65 @@ async function comprimir(file) {
     return await new Promise((res) => c.toBlob((b) => res(b || file), 'image/jpeg', 0.82));
   } catch { return file; } // formato que el navegador no sabe leer: se sube tal cual
 }
-async function subirFoto(file, ref, descripcion) {
-  const blob = await comprimir(file);
+const MAX_ARCHIVO_MB = 50;
+const LIMITE_SUBIDA_SIMPLE = 5 * 1024 * 1024; // Google admite la subida en una sola petición hasta 5 MB
+const esImagen = (tipo) => /^image\/(jpeg|png|webp|gif|bmp|heic|heif)/i.test(tipo || '');
+function fmtTamano(bytes) {
+  const b = Number(bytes) || 0;
+  return b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+}
+function iconoArchivo(tipo) {
+  const m = tipo || '';
+  if (m === 'application/pdf') return '📕';
+  if (/sheet|excel|csv/.test(m)) return '📊';
+  if (/presentation|powerpoint/.test(m)) return '📙';
+  if (/word|document|text\//.test(m)) return '📝';
+  if (m.startsWith('video/')) return '🎬';
+  if (m.startsWith('audio/')) return '🎵';
+  if (/zip|compressed|rar|7z/.test(m)) return '🗜️';
+  return '📎';
+}
+// Sube una foto (reducida) o cualquier otro archivo (tal cual) a la carpeta de la app en Drive.
+async function subirArchivo(file, ref, descripcion) {
+  const foto = esImagen(file.type);
+  const blob = foto ? await comprimir(file) : file;
+  const tipo = blob.type || file.type || 'application/octet-stream';
   const carpeta = await carpetaFotos();
   const ahora = new Date();
-  const ext = blob.type === 'image/jpeg' ? 'jpg' : (blob.type.split('/')[1] || 'jpg');
+  const sello = `${claveDia(ahora)}_${pad(ahora.getHours())}${pad(ahora.getMinutes())}${pad(ahora.getSeconds())}`;
+  const nombre = foto && blob !== file
+    ? `${ref.replace(/[^\w-]/g, '_')}_${sello}.jpg`
+    : (file.name || `${ref.replace(/[^\w-]/g, '_')}_${sello}`);
   const meta = {
-    name: `${ref.replace(/[^\w-]/g, '_')}_${claveDia(ahora)}_${pad(ahora.getHours())}${pad(ahora.getMinutes())}${pad(ahora.getSeconds())}.${ext}`,
-    parents: [carpeta],
-    description: descripcion,
+    name: nombre, mimeType: tipo, parents: [carpeta], description: descripcion,
     appProperties: { fr_ref: ref, fr_operador: operadorActual().slice(0, 40) },
   };
-  const limite = 'frlimite' + Date.now();
-  const cuerpo = new Blob([
-    `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${limite}\r\nContent-Type: ${blob.type || 'image/jpeg'}\r\n\r\n`,
-    blob, `\r\n--${limite}--`,
-  ]);
-  return api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
-    method: 'POST', body: cuerpo, headers: { 'Content-Type': `multipart/related; boundary=${limite}` },
+  if (blob.size <= LIMITE_SUBIDA_SIMPLE) {
+    const limite = 'frlimite' + Date.now();
+    const cuerpo = new Blob([
+      `--${limite}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${limite}\r\nContent-Type: ${tipo}\r\n\r\n`,
+      blob, `\r\n--${limite}--`,
+    ]);
+    return api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST', body: cuerpo, headers: { 'Content-Type': `multipart/related; boundary=${limite}` },
+    });
+  }
+  // Archivos grandes: subida "reanudable" en dos pasos (Google da una dirección y se envía el archivo a ella).
+  if (!tokenVigente()) await pedirToken();
+  const ini = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json; charset=UTF-8' },
+    body: JSON.stringify(meta),
   });
+  if (!ini.ok) {
+    let msg = ''; try { msg = (await ini.json()).error?.message || ''; } catch { /* */ }
+    throw new Error(traducirError(ini.status, msg));
+  }
+  const sesion = ini.headers.get('Location');
+  if (!sesion) throw new Error(`Google no permitió subir "${file.name}" (${fmtTamano(blob.size)}). Prueba con un archivo de menos de 5 MB.`);
+  const r = await fetch(sesion, { method: 'PUT', headers: { 'Content-Type': tipo }, body: blob });
+  if (!r.ok) throw new Error(`No se pudo subir "${file.name}" (error ${r.status}).`);
+  return r.json();
 }
 async function borrarFotosDe(ref) {
   const fotos = fotosPorRef.get(ref) || [];
@@ -1797,21 +1838,30 @@ async function abrirFotos(ref, titulo) {
 }
 async function refrescarFotos(silencioso) {
   const grid = $('#fotosGrid');
-  if (!silencioso) grid.innerHTML = '<p class="muted small">Cargando fotos…</p>';
+  if (!silencioso) grid.innerHTML = '<p class="muted small">Cargando…</p>';
   try {
     const fotos = await listarFotos(`appProperties has { key='fr_ref' and value='${qEsc(fotoRef)}' }`);
     const antes = (fotosPorRef.get(fotoRef) || []).map((f) => f.id).join();
     if (fotos.length) fotosPorRef.set(fotoRef, fotos); else fotosPorRef.delete(fotoRef);
     if (silencioso && antes === fotos.map((f) => f.id).join()) return;
-    grid.innerHTML = fotos.length ? fotos.map((f) => `
-      <div class="foto">
-        <img data-foto="${esc(f.id)}" alt="${esc(f.description || 'Foto')}">
-        <div class="pie">${esc(f.description || '')}${f.description ? ' · ' : ''}${esc(new Date(f.createdTime).toLocaleDateString('es-ES'))}</div>
+    grid.innerHTML = fotos.length ? fotos.map((f) => {
+      const img = esImagen(f.mimeType);
+      const fecha = new Date(f.createdTime).toLocaleDateString('es-ES');
+      const pie = img
+        ? `${esc(f.description || '')}${f.description ? ' · ' : ''}${esc(fecha)}`
+        : `<strong>${esc(f.name || 'Documento')}</strong>${f.description ? ' · ' + esc(f.description) : ''}<br>${esc(fecha)}${f.size ? ' · ' + fmtTamano(f.size) : ''}`;
+      return `
+      <div class="foto ${img ? '' : 'doc'}">
+        ${img
+    ? `<img data-foto="${esc(f.id)}" alt="${esc(f.description || 'Foto')}">`
+    : `<a class="doc-icono" href="${esc(f.webViewLink || '#')}" target="_blank" rel="noopener" title="Abrir ${esc(f.name || '')}">${iconoArchivo(f.mimeType)}<span>${esc((f.name || '').split('.').pop().slice(0, 5).toUpperCase())}</span></a>`}
+        <div class="pie">${pie}</div>
         <div class="acc">
           <a href="${esc(f.webViewLink || '#')}" target="_blank" rel="noopener">Abrir</a>
           <button type="button" class="btn ghost small danger" data-borrarfoto="${esc(f.id)}">Borrar</button>
         </div>
-      </div>`).join('') : '<p class="muted small">Todavía no hay fotos.</p>';
+      </div>`;
+    }).join('') : '<p class="muted small">Todavía no hay fotos ni documentos.</p>';
     $$('img[data-foto]', grid).forEach((img) => urlMiniatura(img.dataset.foto).then((u) => { img.src = u; }).catch(() => { img.alt = 'No se pudo cargar'; }));
   } catch (e) { if (!silencioso) grid.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
 }
@@ -1820,19 +1870,30 @@ async function alElegirFotos(e) {
   e.target.value = '';
   if (!files.length) return;
   const desc = $('#fotoDesc').value.trim();
+  const grandes = files.filter((f) => f.size > MAX_ARCHIVO_MB * 1048576);
+  const validos = files.filter((f) => f.size <= MAX_ARCHIVO_MB * 1048576);
+  const avisoGrandes = grandes.length ? ` No se subió${grandes.length > 1 ? 'n' : ''} ${grandes.map((f) => `"${f.name}"`).join(', ')}: pasa${grandes.length > 1 ? 'n' : ''} de ${MAX_ARCHIVO_MB} MB.` : '';
+  if (!validos.length) { $('#fotoEstado').textContent = avisoGrandes.trim(); return; }
+  let subidos = 0;
   try {
-    for (let i = 0; i < files.length; i++) {
-      $('#fotoEstado').textContent = files.length > 1 ? `Subiendo foto ${i + 1} de ${files.length}…` : 'Subiendo foto…';
-      await subirFoto(files[i], fotoRef, desc);
+    for (const f of validos) {
+      const grande = f.size > LIMITE_SUBIDA_SIMPLE && !esImagen(f.type);
+      $('#fotoEstado').textContent = (validos.length > 1 ? `Subiendo ${subidos + 1} de ${validos.length}: ` : 'Subiendo ')
+        + `${f.name || 'foto'}${grande ? ` (${fmtTamano(f.size)}, puede tardar)` : ''}…`;
+      await subirArchivo(f, fotoRef, desc);
+      subidos++;
     }
-    $('#fotoEstado').textContent = files.length > 1 ? `${files.length} fotos guardadas.` : 'Foto guardada.';
+    $('#fotoEstado').textContent = (subidos > 1 ? `${subidos} archivos guardados.` : 'Archivo guardado.') + avisoGrandes;
     $('#fotoDesc').value = '';
-    await refrescarFotos();
-  } catch (err) { $('#fotoEstado').textContent = err.message; }
+  } catch (err) {
+    $('#fotoEstado').textContent = (subidos ? `${subidos} guardado${subidos > 1 ? 's' : ''}. ` : '') + err.message + avisoGrandes;
+  }
+  await refrescarFotos();
 }
 $('#fotoCamara').addEventListener('change', alElegirFotos);
 $('#fotoDesc').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); }); // Intro no cierra la ventana
 $('#fotoGaleria').addEventListener('change', alElegirFotos);
+$('#fotoDocumento').addEventListener('change', alElegirFotos);
 $('#dlgFotos').addEventListener('close', () => { clearInterval(fotoTimer); repintarConFotos(); });
 $('#fotosQR').addEventListener('toggle', () => { if ($('#fotosQR').open) refrescarFotos(true); });
 
@@ -1841,7 +1902,7 @@ document.addEventListener('click', async (e) => {
   if (b) { if (!token) { toast('Conecta con Google primero.'); return; } abrirFotos(b.dataset.fotos, b.dataset.titulo); return; }
   const d = e.target.closest('[data-borrarfoto]');
   if (d) {
-    if (!confirm('¿Borrar esta foto?')) return;
+    if (!confirm('¿Borrar este archivo?')) return;
     try { await api(`${DRIVE_API}/${encodeURIComponent(d.dataset.borrarfoto)}`, { method: 'DELETE' }); refrescarFotos(); }
     catch (err) { toast(err.message); }
   }
@@ -1879,7 +1940,7 @@ function leerEnlace() {
   const foto = p.get('foto');
   if (foto) {
     fotoPendiente = { ref: foto, titulo: p.get('t') || '' };
-    $('#avisoFoto').textContent = `Pulsa "Conectar con Google" para añadir fotos a: ${fotoPendiente.titulo || 'la ficha'}`;
+    $('#avisoFoto').textContent = `Pulsa "Conectar con Google" para añadir fotos o documentos a: ${fotoPendiente.titulo || 'la ficha'}`;
     $('#avisoFoto').classList.remove('hidden');
   }
   history.replaceState(null, '', location.pathname + location.search);
