@@ -100,6 +100,14 @@ Detalles:
 - Las **fotos** se reducen antes de subirlas (1600 píxeles como mucho) para que suban rápido. Los **documentos** se suben tal cual, sin modificarlos.
 - **Tamaño máximo: 50 MB por archivo.** Los archivos de más de 5 MB tardan más en subir, sobre todo con datos móviles.
 - **Abrir** muestra el archivo con el visor de Google Drive (PDF, Word, Excel e imágenes se ven sin descargarlos).
+
+### Enviar un archivo por WhatsApp
+
+Cada foto o documento tiene dos formas de enviarlo:
+
+- **💬 Enviar enlace** (en todos los dispositivos): la app hace que el archivo se pueda ver con su enlace y abre la ventana de WhatsApp con el teléfono del cliente y un mensaje con el enlace (plantilla **"Enviar documento"**). Si eliges otra plantilla, el enlace se añade al final igualmente. Si el archivo es de una visita del registro, el mensaje queda en su **seguimiento**.
+  - **Privacidad:** cualquiera que tenga el enlace puede ver el archivo (no aparece en buscadores, pero si el cliente lo reenvía, otros podrán abrirlo). La primera vez la app pide confirmación. Mientras está compartido aparece **🔗 Enlace público activo**, y con **🔒 Dejar de compartir** el enlace deja de funcionar. No lo uses para documentos con datos delicados (DNI, cuentas bancarias…).
+- **📤 Compartir** (solo en los dispositivos que lo permiten, sobre todo móviles): abre el menú **Compartir** del sistema con el archivo en sí; eliges WhatsApp y el contacto, y el cliente lo recibe como adjunto normal. En los documentos, el primer toque lo prepara (lo descarga) y hay que tocar otra vez **Compartir ahora**: el móvil solo abre el menú justo después de un toque. Este envío no queda en el seguimiento, porque la app no puede saber a quién se mandó.
 - El **buscador del registro** también encuentra las visitas por el nombre o la descripción de sus archivos.
 - Si borras una visita o una cita, la app borra también sus fotos y documentos.
 - Todo se guarda en la carpeta **"Agenda Ferretería – Fotos"** de tu Google Drive y **ocupa espacio de tu cuenta de Google** (15 GB gratis, compartidos con Gmail y Google Fotos).

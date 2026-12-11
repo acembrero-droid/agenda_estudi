@@ -293,3 +293,9 @@ label.check input { width: auto; }
 .foto.doc .doc-icono span { font-size: 0.75rem; font-weight: 700; color: var(--muted); letter-spacing: .05em; }
 .foto .pie strong { color: var(--text); overflow-wrap: anywhere; }
 .row > label.btn.file { flex: 0 0 auto; }
+
+/* --- v9: enviar archivos por WhatsApp --- */
+.fotos-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.foto .acc-envio { display: flex; flex-direction: column; gap: 4px; padding: 0 6px 6px; }
+.foto .acc-envio .btn { font-size: 0.74rem; padding: 3px 6px; white-space: normal; text-align: left; }
+.foto .compartido { color: var(--wa); font-weight: 600; }

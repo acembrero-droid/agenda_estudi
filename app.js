@@ -45,9 +45,11 @@ const PLANTILLAS_INICIALES = [
   { nombre: 'Reparación lista', texto: 'Hola {cliente}, le escribimos de {tienda}.\nSu {articulo} ya está reparado y puede pasar a recogerlo.\nImporte: {presupuesto} €\nUn saludo.' },
   { nombre: 'Visita a domicilio', texto: 'Hola {cliente}, le escribimos de {tienda}.\nLe confirmamos la visita el {fecha} a las {hora}\nen {direccion}.\nSi no le va bien, avísenos. Un saludo.' },
   { nombre: 'Recordatorio de cita', texto: 'Hola {cliente}, le recordamos su cita en {tienda} el {fecha} a las {hora}.\nUn saludo.' },
+  { nombre: 'Enviar documento', texto: 'Hola {cliente}, le escribimos de {tienda}.\nLe enviamos {archivo}:\n{enlace}\nUn saludo.' },
   { nombre: 'Mensaje libre', texto: 'Hola {cliente}, le escribimos de {tienda}.\n' },
 ];
-const VARS_WA = ['cliente', 'fecha', 'hora', 'articulo', 'presupuesto', 'direccion', 'necesidad', 'tienda', 'operador'];
+const VARS_WA = ['cliente', 'fecha', 'hora', 'articulo', 'presupuesto', 'direccion', 'necesidad', 'tienda', 'operador', 'archivo', 'enlace'];
+const PLANTILLA_DOC = PLANTILLAS_INICIALES.find((x) => x.nombre === 'Enviar documento');
 const VARS_SIEMPRE = ['cliente', 'tienda']; // si están vacías no se quita la línea
 
 const PROVEEDORES_INICIALES = [
@@ -1348,11 +1350,15 @@ function ctxEvento(d) {
 }
 function ctxRegistro(r) { return { visita: r.id, cliente: r.cliente, telefono: r.telefono, necesidad: r.necesidad, operador: operadorActual() || r.operador }; }
 
+let plantillasDialogo = [];
 function abrirWA(ctx, preferida) {
   waCtx = ctx;
   $('#waTel').value = ctx.telefono || '';
-  $('#waPlantilla').innerHTML = plantillas.map((p, i) => `<option value="${i}">${esc(p.nombre)}</option>`).join('');
-  const i = plantillas.findIndex((p) => norm(p.nombre) === norm(preferida));
+  // Al enviar un archivo se ofrece la plantilla "Enviar documento" aunque se haya borrado de Ajustes.
+  plantillasDialogo = ctx.enlace && !plantillas.some((x) => norm(x.nombre) === norm(PLANTILLA_DOC.nombre))
+    ? [PLANTILLA_DOC, ...plantillas] : plantillas;
+  $('#waPlantilla').innerHTML = plantillasDialogo.map((p, i) => `<option value="${i}">${esc(p.nombre)}</option>`).join('');
+  const i = plantillasDialogo.findIndex((p) => norm(p.nombre) === norm(preferida));
   $('#waPlantilla').value = String(i >= 0 ? i : 0);
   aplicarPlantilla();
   // Si el mensaje sale de una visita del registro, se guardará en su seguimiento.
@@ -1362,8 +1368,10 @@ function abrirWA(ctx, preferida) {
   $('#dlgWA').showModal();
 }
 function aplicarPlantilla() {
-  const p = plantillas[Number($('#waPlantilla').value)];
-  $('#waTexto').value = p ? rellenar(p.texto, waCtx) : '';
+  const p = plantillasDialogo[Number($('#waPlantilla').value)];
+  let texto = p ? rellenar(p.texto, waCtx) : '';
+  if (waCtx.enlace && !texto.includes(waCtx.enlace)) texto = `${texto}\n${waCtx.enlace}`.trim(); // el enlace nunca se pierde
+  $('#waTexto').value = texto;
 }
 $('#waPlantilla').addEventListener('change', aplicarPlantilla);
 $('#waEnviar').addEventListener('click', (e) => {
@@ -1707,7 +1715,7 @@ async function listarFotos(extraQ) {
   let pageToken = '';
   do {
     const q = `'${qEsc(carpeta)}' in parents and trashed=false${extraQ ? ' and ' + extraQ : ''}`;
-    const r = await api(`${DRIVE_API}?q=${encodeURIComponent(q)}&pageSize=1000&orderBy=createdTime&fields=nextPageToken,files(id,name,mimeType,size,description,appProperties,createdTime,webViewLink)${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
+    const r = await api(`${DRIVE_API}?q=${encodeURIComponent(q)}&pageSize=1000&orderBy=createdTime&fields=nextPageToken,files(id,name,mimeType,size,description,appProperties,createdTime,webViewLink,permissionIds)${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
     res.push(...(r.files || []));
     pageToken = r.nextPageToken || '';
   } while (pageToken);
@@ -1814,15 +1822,84 @@ async function borrarFotosDe(ref) {
   for (const f of fotos) { try { await api(`${DRIVE_API}/${encodeURIComponent(f.id)}`, { method: 'DELETE' }); } catch { /* */ } }
   fotosPorRef.delete(ref);
 }
-async function urlMiniatura(id) {
-  if (miniaturas.has(id)) return miniaturas.get(id);
+const archivosDescargados = new Map(); // id -> Blob (para compartir sin volver a descargar)
+async function descargarArchivo(id) {
+  if (archivosDescargados.has(id)) return archivosDescargados.get(id);
   if (!tokenVigente()) await pedirToken();
   const r = await fetch(`${DRIVE_API}/${encodeURIComponent(id)}?alt=media`, { headers: { Authorization: 'Bearer ' + token } });
-  if (!r.ok) throw new Error('No se pudo cargar la foto');
-  const url = URL.createObjectURL(await r.blob());
+  if (!r.ok) throw new Error('No se pudo descargar el archivo');
+  const blob = await r.blob();
+  archivosDescargados.set(id, blob);
+  return blob;
+}
+async function urlMiniatura(id) {
+  if (miniaturas.has(id)) return miniaturas.get(id);
+  const url = URL.createObjectURL(await descargarArchivo(id));
   miniaturas.set(id, url);
   return url;
 }
+
+/* ---------- enviar archivos por WhatsApp ---------- */
+// ¿Puede este navegador abrir el menú "Compartir" del sistema con archivos? (sobre todo móviles)
+const PUEDE_COMPARTIR_ARCHIVOS = (() => {
+  try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] })); }
+  catch { return false; }
+})();
+const ID_PERMISO_PUBLICO = 'anyoneWithLink'; // identificador fijo de Google Drive para "cualquiera con el enlace"
+const esCompartido = (f) => (f.permissionIds || []).includes(ID_PERMISO_PUBLICO);
+const archivoPorId = (id) => (fotosPorRef.get(fotoRef) || []).find((x) => x.id === id);
+// Datos del cliente de la ficha a la que pertenece el archivo (para el teléfono y el mensaje).
+function ctxDeRef(ref) {
+  if (ref.startsWith('reg:')) { const r = registros.find((x) => x.id === ref.slice(4)); return r ? ctxRegistro(r) : {}; }
+  if (ref.startsWith('ev:')) { const d = [...cacheEventos.values()].find((x) => x.id === ref.slice(3)); return d ? ctxEvento(d) : {}; }
+  return {};
+}
+async function enviarEnlaceWA(f) {
+  if (!esCompartido(f)) {
+    if (!confirm(`Para enviar el enlace, "${f.name || 'el archivo'}" quedará visible para cualquiera que tenga el enlace.\nPodrás anularlo después con "Dejar de compartir". ¿Continuar?`)) return;
+    await api(`${DRIVE_API}/${encodeURIComponent(f.id)}/permissions?fields=id`, { method: 'POST', body: JSON.stringify({ role: 'reader', type: 'anyone' }) });
+    f.permissionIds = [...(f.permissionIds || []), ID_PERMISO_PUBLICO];
+    refrescarFotos();
+  }
+  const nombre = f.name && !/^(reg|ev)_/.test(f.name) ? `"${f.name}"` : (esImagen(f.mimeType) ? 'la foto' : 'el documento');
+  abrirWA({ ...ctxDeRef(fotoRef), archivo: f.description ? `${nombre} (${f.description})` : nombre, enlace: f.webViewLink }, 'Enviar documento');
+}
+async function dejarDeCompartir(f) {
+  if (!confirm('¿Anular el enlace público? Quien tenga el enlace ya no podrá abrir el archivo.')) return;
+  await api(`${DRIVE_API}/${encodeURIComponent(f.id)}/permissions/${ID_PERMISO_PUBLICO}`, { method: 'DELETE' });
+  toast('Enlace anulado: el archivo vuelve a ser privado');
+  refrescarFotos();
+}
+// El menú "Compartir" solo se abre justo después de un toque: si hay que descargar antes, se pide un segundo toque.
+async function compartirArchivo(f, boton) {
+  const listo = archivosDescargados.get(f.id);
+  if (!listo) {
+    boton.disabled = true; boton.textContent = 'Preparando…';
+    try { await descargarArchivo(f.id); boton.textContent = '📤 Compartir ahora'; }
+    catch (err) { boton.textContent = '📤 Compartir'; toast(err.message); }
+    finally { boton.disabled = false; }
+    return;
+  }
+  const archivo = new File([listo], f.name || 'archivo', { type: f.mimeType || listo.type });
+  if (!navigator.canShare({ files: [archivo] })) { toast('Este dispositivo no permite compartir este tipo de archivo. Usa "Enviar enlace".'); return; }
+  try {
+    await navigator.share({ files: [archivo], title: f.name || 'Archivo' });
+  } catch (err) {
+    if (err.name === 'NotAllowedError') { boton.textContent = '📤 Compartir ahora'; toast('Pulsa otra vez "Compartir ahora".'); }
+    else if (err.name !== 'AbortError') toast('No se pudo compartir: ' + err.message);
+  }
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-enlacewa], [data-compartir], [data-descompartir]');
+  if (!b) return;
+  const f = archivoPorId(b.dataset.enlacewa || b.dataset.compartir || b.dataset.descompartir);
+  if (!f) return;
+  try {
+    if (b.dataset.enlacewa) await enviarEnlaceWA(f);
+    else if (b.dataset.compartir) await compartirArchivo(f, b);
+    else await dejarDeCompartir(f);
+  } catch (err) { toast(err.message); }
+});
 
 async function abrirFotos(ref, titulo) {
   fotoRef = ref; fotoTitulo = titulo;
@@ -1855,7 +1932,12 @@ async function refrescarFotos(silencioso) {
         ${img
     ? `<img data-foto="${esc(f.id)}" alt="${esc(f.description || 'Foto')}">`
     : `<a class="doc-icono" href="${esc(f.webViewLink || '#')}" target="_blank" rel="noopener" title="Abrir ${esc(f.name || '')}">${iconoArchivo(f.mimeType)}<span>${esc((f.name || '').split('.').pop().slice(0, 5).toUpperCase())}</span></a>`}
-        <div class="pie">${pie}</div>
+        <div class="pie">${pie}${esCompartido(f) ? '<br><span class="compartido">🔗 Enlace público activo</span>' : ''}</div>
+        <div class="acc-envio">
+          <button type="button" class="btn ghost small wa" data-enlacewa="${esc(f.id)}" title="Abrir WhatsApp con un enlace a este archivo">💬 Enviar enlace</button>
+          ${PUEDE_COMPARTIR_ARCHIVOS ? `<button type="button" class="btn ghost small" data-compartir="${esc(f.id)}" title="Compartir el archivo con WhatsApp u otra app">📤 Compartir</button>` : ''}
+          ${esCompartido(f) ? `<button type="button" class="btn ghost small" data-descompartir="${esc(f.id)}" title="Anular el enlace público">🔒 Dejar de compartir</button>` : ''}
+        </div>
         <div class="acc">
           <a href="${esc(f.webViewLink || '#')}" target="_blank" rel="noopener">Abrir</a>
           <button type="button" class="btn ghost small danger" data-borrarfoto="${esc(f.id)}">Borrar</button>
